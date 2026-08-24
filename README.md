@@ -1,36 +1,100 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# dimeWallet
 
-## Getting Started
+A clean wallet / budgeting app for tracking **expenses**, **income**, **investments**, and **payables** (bills, subscriptions, loans, and credit). Built with Next.js, Supabase Auth + Postgres, and Tailwind — free-tier friendly for portfolio demos.
 
-First, run the development server:
+## Features
+
+- Email/password auth (Supabase Auth)
+- Per-user data with Row Level Security
+- Dashboard summary + income vs expenses chart
+- CRUD for all money modules
+- Optional one-click sample data (and a way to clear it)
+- Wallet accounts with icons (Cash, GCash, Maya, banks, credit cards, and Pay Later)
+- Country-based currency
+- Dark mode by default, warm beige light theme
+- Responsive sidebar + mobile nav
+
+## Stack
+
+- Next.js (App Router) + TypeScript
+- Tailwind CSS + shadcn/ui
+- Supabase (Auth + Postgres)
+- Server Actions for all writes
+- Recharts (dashboard)
+
+
+
+## Setup
+
+
+
+### 1. Install
+
+```bash
+npm install
+```
+
+
+
+### 2. Create a free Supabase project
+
+1. Go to [supabase.com](https://supabase.com) and create a project. WaB8HqMcLS9O0WiZ
+2. In **Authentication → Providers**, keep Email enabled.
+3. Optional for local testing: under **Authentication → Providers → Email**, disable “Confirm email” so sign-up works immediately.
+4. Open **SQL Editor**, paste and run `[supabase/migrations/001_init.sql](supabase/migrations/001_init.sql)`.
+   If you already ran an older `001_init.sql`, also run `[supabase/migrations/002_wallets_profiles.sql](supabase/migrations/002_wallets_profiles.sql)`.
+   For bills vs debts types, also run `[supabase/migrations/003_payables_kinds.sql](supabase/migrations/003_payables_kinds.sql)`.
+   For credit cards and Pay Later, also run `[supabase/migrations/004_credit_accounts.sql](supabase/migrations/004_credit_accounts.sql)`.
+   For picking which swipes to pay on a statement, also run `[supabase/migrations/006_transfer_charge_ids.sql](supabase/migrations/006_transfer_charge_ids.sql)`.
+
+
+
+### 3. Environment variables
+
+Copy `.env.example` to `.env.local`:
+
+```bash
+cp .env.example .env.local
+```
+
+Fill in from Supabase **Project Settings → API**:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+
+
+### 4. Run locally
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deploy on Vercel (free Hobby)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Push this repo to GitHub.
+2. Import the project in [Vercel](https://vercel.com).
+3. Add the same two env vars in Vercel Project Settings.
+4. In Supabase **Authentication → URL Configuration**, add your Vercel URL to **Site URL** and **Redirect URLs** (e.g. `https://your-app.vercel.app/`**).
+5. Deploy.
 
-## Learn More
+No paid auth vendor required — Supabase free tier + Vercel Hobby is enough for a portfolio demo.
 
-To learn more about Next.js, take a look at the following resources:
+## Project structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/app/(app)/     # Protected pages (dashboard, modules, settings)
+src/app/sign-in    # Auth
+src/lib/db         # Data access
+src/lib/actions    # Server Actions
+src/components     # UI
+supabase/migrations
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## License
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+MIT — use it in your portfolio.

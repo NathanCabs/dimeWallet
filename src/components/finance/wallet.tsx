@@ -1,0 +1,586 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Pencil, Plus, WalletCards } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  createAccountAction,
+  createTransferAction,
+  updateAccountAction,
+  deleteAccountAction,
+  type ActionResult,
+} from "@/lib/actions/finance";
+import type { Account, AccountKind, AccountWithBalance, CreditStatement } from "@/types/finance";
+import { ACCOUNT_KIND_OPTIONS } from "@/types/finance";
+import { ACCOUNT_COLOR_HEX, ACCOUNT_TEMPLATES } from "@/lib/account-presets";
+import { centsToDollars, formatShortDate } from "@/lib/money";
+import { isCreditAccount, isCreditKind } from "@/lib/accounts";
+import { nextUnpaidStatement, statementsByAccount } from "@/lib/credit-statements";
+import { Money } from "@/components/providers/preferences";
+import { DeleteButton } from "@/components/finance/transactions";
+import { FormSelect } from "@/components/finance/choice-field";
+import {
+  AccountGlyph,
+  ColorPicker,
+  IconPicker,
+} from "@/components/finance/account-icons";
+import { cn } from "@/lib/utils";
+import Link from "next/link";
+
+function useActionToast(state: ActionResult | null, onSuccess?: () => void) {
+  useEffect(() => {
+    if (!state) return;
+    if (state.ok) {
+      toast.success("Saved");
+      onSuccess?.();
+    } else {
+      toast.error(state.error);
+    }
+  }, [state, onSuccess]);
+}
+
+export function AccountDialog({
+  account,
+  trigger,
+}: {
+  account?: Account;
+  trigger?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(account?.name ?? "");
+  const [icon, setIcon] = useState(account?.icon ?? "wallet");
+  const [color, setColor] = useState(account?.color ?? ACCOUNT_COLOR_HEX.stone);
+  const [kind, setKind] = useState<AccountKind>(account?.account_kind ?? "cash");
+  const [formKey, setFormKey] = useState(0);
+  const action = account
+    ? updateAccountAction.bind(null, account.id)
+    : createAccountAction;
+  const [state, formAction, pending] = useActionState<ActionResult | null, FormData>(
+    action,
+    null
+  );
+  useActionToast(state, () => setOpen(false));
+
+  const credit = isCreditKind(kind);
+
+  function applyTemplate(template: (typeof ACCOUNT_TEMPLATES)[number]) {
+    setName(template.name === "Other" ? "" : template.name);
+    setIcon(template.icon);
+    setColor(template.color);
+    setKind(
+      template.accountKind ?? (template.name === "Other" ? kind : "cash")
+    );
+    setFormKey((k) => k + 1);
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
+          setName(account?.name ?? "");
+          setIcon(account?.icon ?? "wallet");
+          setColor(account?.color ?? ACCOUNT_COLOR_HEX.stone);
+          setKind(account?.account_kind ?? "cash");
+          setFormKey((k) => k + 1);
+        }
+      }}
+    >
+      {trigger ? (
+        <span className="inline-flex" onClick={() => setOpen(true)}>
+          {trigger}
+        </span>
+      ) : (
+        <Button size="sm" type="button" onClick={() => setOpen(true)}>
+          <Plus className="size-4" />
+          Add account
+        </Button>
+      )}
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{account ? "Edit account" : "New account"}</DialogTitle>
+          <DialogDescription>
+            Name it whatever you use. Type is what matters: cash, credit card, or
+            Pay Later.
+          </DialogDescription>
+        </DialogHeader>
+        {!account ? (
+          <div className="flex flex-wrap gap-1.5">
+            {ACCOUNT_TEMPLATES.map((template) => (
+              <button
+                key={template.name}
+                type="button"
+                onClick={() => applyTemplate(template)}
+                className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-ring hover:text-foreground"
+              >
+                {template.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <form key={formKey} action={formAction} className="space-y-4">
+          <input type="hidden" name="icon" value={icon} />
+          <input type="hidden" name="color" value={color} />
+          <input type="hidden" name="account_kind" value={kind} />
+          <FormSelect
+            id="account-kind"
+            label="Type"
+            value={kind}
+            onValueChange={(value) => setKind(value as AccountKind)}
+            options={ACCOUNT_KIND_OPTIONS}
+          />
+          <div className="space-y-2">
+            <Label htmlFor="name">Name</Label>
+            <Input
+              id="name"
+              name="name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="GCash, Atome, BillEase…"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Icon</Label>
+            <div
+              onChange={(e) => {
+                const target = e.target as HTMLInputElement;
+                if (target.name === "icon_pick") setIcon(target.value);
+              }}
+            >
+              <IconPicker name="icon_pick" value={icon} />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Color</Label>
+            <ColorPicker value={color} onChange={setColor} />
+          </div>
+          {credit ? (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="credit_limit">Credit limit</Label>
+                <Input
+                  id="credit_limit"
+                  name="credit_limit"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  defaultValue={
+                    account?.credit_limit_cents != null
+                      ? centsToDollars(account.credit_limit_cents)
+                      : ""
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="starting_balance">Already owed</Label>
+                <Input
+                  id="starting_balance"
+                  name="starting_balance"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  defaultValue={
+                    account ? centsToDollars(account.starting_balance_cents) : "0"
+                  }
+                />
+                <p className="text-xs text-muted-foreground">
+                  Opening amount still unpaid. New charges are logged as expenses
+                  on this account.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="statement_day">Statement day</Label>
+                  <Input
+                    id="statement_day"
+                    name="statement_day"
+                    type="number"
+                    min="1"
+                    max="31"
+                    defaultValue={
+                      account?.statement_day ?? account?.due_day ?? ""
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="due_offset_days">Due after (days)</Label>
+                  <Input
+                    id="due_offset_days"
+                    name="due_offset_days"
+                    type="number"
+                    min="0"
+                    defaultValue={
+                      account?.due_offset_days ?? (account ? 0 : 15)
+                    }
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Billing cut-off, then days until payment is due. Example: 25th,
+                due 15 days later.
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="min_payment">Min payment</Label>
+                <Input
+                  id="min_payment"
+                  name="min_payment"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  defaultValue={
+                    account?.min_payment_cents != null
+                      ? centsToDollars(account.min_payment_cents)
+                      : ""
+                  }
+                />
+              </div>
+              {kind === "bnpl" ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="installments_remaining">Remaining</Label>
+                    <Input
+                      id="installments_remaining"
+                      name="installments_remaining"
+                      type="number"
+                      min="0"
+                      step="1"
+                      defaultValue={account?.installments_remaining ?? ""}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="installments_total">Total payments</Label>
+                    <Input
+                      id="installments_total"
+                      name="installments_total"
+                      type="number"
+                      min="1"
+                      step="1"
+                      defaultValue={account?.installments_total ?? ""}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="starting_balance">Starting balance</Label>
+              <Input
+                id="starting_balance"
+                name="starting_balance"
+                type="number"
+                step="0.01"
+                min="0"
+                defaultValue={
+                  account ? centsToDollars(account.starting_balance_cents) : "0"
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Current balance is this amount plus income minus expenses and
+                credit payments.
+              </p>
+            </div>
+          )}
+          <Button type="submit" className="w-full" disabled={pending}>
+            {pending ? "Saving…" : "Save"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function PayCreditDialog({
+  account,
+  cashAccounts,
+  trigger,
+  suggestedCents,
+  chargeIds,
+}: {
+  account: AccountWithBalance;
+  cashAccounts: { id: string; name: string }[];
+  trigger?: React.ReactNode;
+  suggestedCents?: number;
+  chargeIds?: string[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const [fromId, setFromId] = useState(cashAccounts[0]?.id ?? "");
+  const [state, formAction, pending] = useActionState<ActionResult | null, FormData>(
+    createTransferAction,
+    null
+  );
+  useActionToast(state, () => setOpen(false));
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
+          setFromId(cashAccounts[0]?.id ?? "");
+          setFormKey((k) => k + 1);
+        }
+      }}
+    >
+      {trigger ? (
+        <span className="inline-flex" onClick={() => setOpen(true)}>
+          {trigger}
+        </span>
+      ) : (
+        <Button size="sm" type="button" variant="outline" onClick={() => setOpen(true)}>
+          Pay
+        </Button>
+      )}
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Pay {account.name}</DialogTitle>
+          <DialogDescription>
+            Moves cash to this line. Does not add another expense — the swipe
+            already counted.
+          </DialogDescription>
+        </DialogHeader>
+        {cashAccounts.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Add a cash wallet like GCash first, then pay from there.
+          </p>
+        ) : account.owed_cents <= 0 ? (
+          <p className="text-sm text-muted-foreground">This line is paid up.</p>
+        ) : (
+          <form key={formKey} action={formAction} className="space-y-4">
+            <input type="hidden" name="to_account_id" value={account.id} />
+            <input type="hidden" name="from_account_id" value={fromId} />
+            <input
+              type="hidden"
+              name="charge_ids"
+              value={(chargeIds ?? []).join(",")}
+            />
+            <FormSelect
+              id="from_account_id_select"
+              label="Pay from"
+              value={fromId}
+              onValueChange={setFromId}
+              options={cashAccounts.map((item) => ({
+                value: item.id,
+                label: item.name,
+              }))}
+            />
+            <div className="space-y-2">
+              <Label htmlFor="amount">Amount</Label>
+              <Input
+                id="amount"
+                name="amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                defaultValue={centsToDollars(
+                  suggestedCents != null &&
+                    suggestedCents > 0 &&
+                    suggestedCents <= account.owed_cents
+                    ? suggestedCents
+                    : account.min_payment_cents != null &&
+                        account.min_payment_cents > 0 &&
+                        account.min_payment_cents <= account.owed_cents
+                      ? account.min_payment_cents
+                      : account.owed_cents
+                )}
+              />
+              <p className="text-xs text-muted-foreground">
+                {suggestedCents != null && suggestedCents > 0 ? (
+                  <>
+                    {chargeIds && chargeIds.length > 0
+                      ? "Selected charges "
+                      : "This cycle "}
+                    <Money cents={suggestedCents} /> · owed{" "}
+                    <Money cents={account.owed_cents} />
+                  </>
+                ) : (
+                  <>
+                    Owed <Money cents={account.owed_cents} />
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="date">Date</Label>
+              <Input
+                id="date"
+                name="date"
+                type="date"
+                required
+                defaultValue={new Date().toISOString().slice(0, 10)}
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={pending}>
+              {pending ? "Saving…" : "Pay"}
+            </Button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function WalletCard({
+  account,
+  cashAccounts = [],
+  editable = true,
+  statement = null,
+}: {
+  account: AccountWithBalance;
+  cashAccounts?: { id: string; name: string }[];
+  editable?: boolean;
+  statement?: CreditStatement | null;
+}) {
+  const credit = isCreditAccount(account);
+  return (
+    <div className="group relative overflow-hidden rounded-2xl bg-card p-4 ring-1 ring-foreground/8 transition-colors hover:ring-foreground/16">
+      <div className="flex items-start justify-between gap-3">
+        <AccountGlyph icon={account.icon} color={account.color} />
+        {editable ? (
+          <div className="flex opacity-100 md:opacity-0 md:group-hover:opacity-100">
+            {credit ? (
+              <PayCreditDialog
+                account={account}
+                cashAccounts={cashAccounts}
+                suggestedCents={statement?.remaining_cents}
+                trigger={
+                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
+                    Pay
+                  </Button>
+                }
+              />
+            ) : null}
+            <AccountDialog
+              account={account}
+              trigger={
+                <Button variant="ghost" size="icon-sm" aria-label="Edit account">
+                  <Pencil className="size-3.5" />
+                </Button>
+              }
+            />
+            <DeleteButton onDelete={() => deleteAccountAction(account.id)} />
+          </div>
+        ) : null}
+      </div>
+      <p className="mt-4 text-sm text-muted-foreground">{account.name}</p>
+      {credit ? (
+        <>
+          <p className="mt-0.5 font-heading text-xl tabular-nums tracking-tight">
+            <Money cents={account.available_cents} />
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            available · owed{" "}
+            <span className="text-destructive">
+              <Money cents={account.owed_cents} />
+            </span>{" "}
+            · limit <Money cents={account.credit_limit_cents ?? 0} />
+          </p>
+          {statement ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {statement.status === "open" ? "Pay early" : "Statement"} · due{" "}
+              {formatShortDate(statement.due_date)} ·{" "}
+              <Money cents={statement.remaining_cents} />
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p
+          className={cn(
+            "mt-0.5 font-heading text-xl tabular-nums tracking-tight",
+            account.balance_cents < 0 && "text-destructive"
+          )}
+        >
+          <Money cents={account.balance_cents} />
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function WalletGrid({
+  accounts,
+  statements = [],
+  emptyHref = "/wallet",
+}: {
+  accounts: AccountWithBalance[];
+  statements?: CreditStatement[];
+  emptyHref?: string;
+}) {
+  const cash = accounts.filter((account) => !isCreditAccount(account));
+  const credit = accounts.filter(isCreditAccount);
+  const byAccount = statementsByAccount(statements);
+
+  if (accounts.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-border px-5 py-8">
+        <WalletCards className="mb-3 size-5 text-muted-foreground" />
+        <p className="font-heading text-lg">No wallets yet</p>
+        <p className="mt-1 max-w-md text-sm text-muted-foreground">
+          Add cash, GCash, a bank, a credit card, or Pay Later.
+        </p>
+        <div className="mt-4">
+          {emptyHref === "/wallet" ? (
+            <AccountDialog />
+          ) : (
+            <Link
+              href={emptyHref}
+              className={cn(buttonVariants({ size: "sm" }))}
+            >
+              Open wallet
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {cash.length > 0 ? (
+        <div>
+          {credit.length > 0 ? (
+            <h3 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Cash
+            </h3>
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {cash.map((account) => (
+              <WalletCard key={account.id} account={account} cashAccounts={cash} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {credit.length > 0 ? (
+        <div>
+          <h3 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Credit
+          </h3>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {credit.map((account) => (
+              <WalletCard
+                key={account.id}
+                account={account}
+                cashAccounts={cash}
+                statement={nextUnpaidStatement(byAccount.get(account.id) ?? []) ?? null}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

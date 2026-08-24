@@ -1,0 +1,45 @@
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { AppShell } from "@/components/layout/app-shell";
+import { PreferencesProvider } from "@/components/providers/preferences";
+import { getProfile, listAccounts } from "@/lib/db/finance";
+import {
+  DEFAULT_CURRENCY,
+  DEFAULT_LOCALE,
+  localeFor,
+} from "@/lib/countries";
+import type { Account } from "@/types/finance";
+
+export default async function ProtectedLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/sign-in");
+  }
+
+  let currency = DEFAULT_CURRENCY;
+  let locale = DEFAULT_LOCALE;
+  let accounts: Account[] = [];
+
+  try {
+    const profile = await getProfile();
+    currency = profile.currency;
+    locale = localeFor(profile.country, profile.currency);
+    accounts = await listAccounts();
+  } catch {
+    // Schema may not include profiles/accounts yet.
+  }
+
+  return (
+    <PreferencesProvider currency={currency} locale={locale} accounts={accounts}>
+      <AppShell email={user.email}>{children}</AppShell>
+    </PreferencesProvider>
+  );
+}
