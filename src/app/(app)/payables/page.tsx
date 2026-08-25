@@ -41,13 +41,13 @@ export default async function PayablesPage() {
   return (
     <>
       <section className="mb-10">
-        <div className="mb-5 flex items-end justify-between gap-3">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">To pay</p>
-            <p className="mt-1 font-heading text-3xl tabular-nums tracking-tight">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">To pay</p>
+            <p className="mt-1 font-heading text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
               <Money cents={groups.dueTotalCents} />
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-sm text-muted-foreground">
               {dueCount === 0
                 ? "Caught up this month"
                 : `${dueCount} left this month`}
@@ -78,18 +78,18 @@ export default async function PayablesPage() {
       ) : null}
 
       <section>
-        <div className="mb-5 flex items-end justify-between gap-3">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">Still owed</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Still owed</p>
             <p
               className={cn(
-                "mt-1 font-heading text-2xl tabular-nums tracking-tight",
+                "mt-1 font-heading text-xl font-semibold tabular-nums tracking-tight sm:text-2xl",
                 owedCents > 0 && "text-destructive"
               )}
             >
               <Money cents={owedCents} />
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Loans only</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Loans only</p>
           </div>
           <DebtDialog />
         </div>

@@ -16,7 +16,7 @@ export default async function IncomePage({
   const total = items.reduce((s, e) => s + e.amount_cents, 0);
 
   return (
-    <div className="animate-fade-in mx-auto max-w-3xl">
+    <div className="animate-fade-in mx-auto w-full max-w-3xl">
       <PageHeader
         title="Income"
         description="Money coming in."

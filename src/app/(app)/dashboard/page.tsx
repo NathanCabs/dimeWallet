@@ -4,7 +4,7 @@ import { SummaryStat, EmptyState } from "@/components/finance/shared";
 import { IncomeExpenseChart } from "@/components/charts/income-expense-chart";
 import { ExpenseDialog, IncomeDialog } from "@/components/finance/transactions";
 import { BillDialog, DebtDialog, InvestmentDialog } from "@/components/finance/holdings";
-import { WalletGrid } from "@/components/finance/wallet";
+import { AccountDialog, WalletGrid } from "@/components/finance/wallet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   getRecentActivity,
@@ -17,10 +17,17 @@ import { currentMonthParam } from "@/lib/money";
 import { LoadSampleButton } from "@/components/finance/load-sample-button";
 import { Money } from "@/components/providers/preferences";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/server";
+import { isDemoOwner } from "@/lib/demo";
 import type { AccountWithBalance, CreditStatement } from "@/types/finance";
 
 export default async function DashboardPage() {
   const month = currentMonthParam();
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const demoOwner = isDemoOwner(user?.id);
   let summary;
   let activity;
   let empty = false;
@@ -51,7 +58,7 @@ export default async function DashboardPage() {
   }
 
   return (
-    <div className="animate-fade-in mx-auto max-w-4xl">
+    <div className="animate-fade-in mx-auto w-full max-w-5xl">
       <PageHeader
         title="Dashboard"
         description="Your money at a glance this month."
@@ -67,15 +74,30 @@ export default async function DashboardPage() {
         <div className="mb-8">
           <EmptyState
             title="Nothing here yet"
-            description="Add a wallet, log an expense, or load sample data to explore."
-            action={<LoadSampleButton />}
+            description={
+              demoOwner
+                ? "Add a wallet, log an expense, or load sample data to explore."
+                : "Add a wallet, then log income and expenses."
+            }
+            action={
+              <div className="flex flex-wrap gap-2">
+                <AccountDialog
+                  trigger={
+                    <Button variant={demoOwner ? "outline" : "default"}>
+                      Add a wallet
+                    </Button>
+                  }
+                />
+                {demoOwner ? <LoadSampleButton /> : null}
+              </div>
+            }
           />
         </div>
       ) : null}
 
       <section className="mb-10">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-heading text-xl">Wallet</h2>
+          <h2 className="font-heading text-lg font-semibold sm:text-xl">Wallet</h2>
           <Link
             href="/wallet"
             className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
@@ -86,7 +108,7 @@ export default async function DashboardPage() {
         <WalletGrid accounts={accounts} statements={statements} />
       </section>
 
-      <section className="grid gap-8 md:grid-cols-2">
+      <section className="grid gap-6 md:grid-cols-2 md:gap-8">
         <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/8">
           <SummaryStat
             label="Cash"
@@ -113,14 +135,14 @@ export default async function DashboardPage() {
           />
         </div>
         <div className="rounded-2xl bg-card p-5 ring-1 ring-foreground/8">
-          <h2 className="mb-3 text-xs uppercase tracking-wide text-muted-foreground">
+          <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             This month
           </h2>
           <IncomeExpenseChart
             incomeCents={summary.monthIncomeCents}
             expenseCents={summary.monthExpenseCents}
           />
-          <div className="mt-4 flex gap-6 text-sm">
+          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
             <p>
               <span className="text-muted-foreground">Income </span>
               <span className="tabular-nums text-primary">
@@ -138,9 +160,9 @@ export default async function DashboardPage() {
       </section>
 
       <section className="mt-10">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-heading text-xl">Recent activity</h2>
-          <div className="flex gap-2">
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="font-heading text-lg font-semibold sm:text-xl">Recent activity</h2>
+          <div className="flex flex-wrap gap-2">
             <InvestmentDialog
               trigger={
                 <Button variant="outline" size="sm">
@@ -171,10 +193,10 @@ export default async function DashboardPage() {
             {activity.map((item, i) => (
               <li
                 key={`${item.kind}-${item.id}`}
-                className="animate-list-item flex items-center justify-between py-3"
+                className="animate-list-item flex items-center justify-between gap-3 py-3"
                 style={{ animationDelay: `${i * 40}ms` }}
               >
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium capitalize">
                     {item.kind}
                     <span className="font-normal text-muted-foreground">
@@ -182,10 +204,10 @@ export default async function DashboardPage() {
                       · {item.title}
                     </span>
                   </p>
-                  <p className="text-xs text-muted-foreground">{item.date}</p>
+                  <p className="text-sm text-muted-foreground">{item.date}</p>
                 </div>
                 <span
-                  className={`tabular-nums text-sm ${
+                  className={`shrink-0 tabular-nums text-sm ${
                     item.amountCents > 0 ? "text-primary" : ""
                   }`}
                 >

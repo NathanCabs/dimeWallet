@@ -3,16 +3,11 @@
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Plus, WalletCards } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormSheet } from "@/components/ui/form-sheet";
 import {
   createAccountAction,
   createTransferAction,
@@ -84,7 +79,7 @@ export function AccountDialog({
   }
 
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -96,27 +91,23 @@ export function AccountDialog({
           setFormKey((k) => k + 1);
         }
       }}
+      title={account ? "Edit account" : "New account"}
+      description="Name it whatever you use. Type is what matters: cash, credit card, or Pay Later."
+      trigger={
+        trigger ? (
+          <span className="inline-flex" onClick={() => setOpen(true)}>
+            {trigger}
+          </span>
+        ) : (
+          <Button size="sm" type="button" onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            Add account
+          </Button>
+        )
+      }
     >
-      {trigger ? (
-        <span className="inline-flex" onClick={() => setOpen(true)}>
-          {trigger}
-        </span>
-      ) : (
-        <Button size="sm" type="button" onClick={() => setOpen(true)}>
-          <Plus className="size-4" />
-          Add account
-        </Button>
-      )}
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{account ? "Edit account" : "New account"}</DialogTitle>
-          <DialogDescription>
-            Name it whatever you use. Type is what matters: cash, credit card, or
-            Pay Later.
-          </DialogDescription>
-        </DialogHeader>
         {!account ? (
-          <div className="flex flex-wrap gap-1.5">
+          <div className="mb-4 flex flex-wrap gap-1.5">
             {ACCOUNT_TEMPLATES.map((template) => (
               <button
                 key={template.name}
@@ -201,7 +192,7 @@ export function AccountDialog({
                   on this account.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="statement_day">Statement day</Label>
                   <Input
@@ -248,7 +239,7 @@ export function AccountDialog({
                 />
               </div>
               {kind === "bnpl" ? (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="installments_remaining">Remaining</Label>
                     <Input
@@ -297,67 +288,142 @@ export function AccountDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
+}
+
+export type PayFromAccount = {
+  id: string;
+  name: string;
+  account_kind: AccountKind;
+  available_cents?: number;
+};
+
+function suggestedPayCents(
+  account: AccountWithBalance,
+  suggestedCents?: number,
+  fromAccount?: PayFromAccount
+) {
+  let cents =
+    suggestedCents != null &&
+    suggestedCents > 0 &&
+    suggestedCents <= account.owed_cents
+      ? suggestedCents
+      : account.min_payment_cents != null &&
+          account.min_payment_cents > 0 &&
+          account.min_payment_cents <= account.owed_cents
+        ? account.min_payment_cents
+        : account.owed_cents;
+  if (
+    fromAccount &&
+    isCreditAccount(fromAccount) &&
+    fromAccount.available_cents != null
+  ) {
+    cents = Math.min(cents, Math.max(0, fromAccount.available_cents));
+  }
+  return cents;
+}
+
+function defaultPayFromId(sources: PayFromAccount[]) {
+  return (
+    sources.find((item) => !isCreditAccount(item))?.id ?? sources[0]?.id ?? ""
+  );
+}
+
+function payFromGroups(sources: PayFromAccount[]) {
+  const cash = sources.filter((item) => !isCreditAccount(item));
+  const cards = sources.filter((item) => item.account_kind === "credit_card");
+  const later = sources.filter((item) => item.account_kind === "bnpl");
+  return [
+    cash.length
+      ? {
+          label: "Cash",
+          options: cash.map((item) => ({ value: item.id, label: item.name })),
+        }
+      : null,
+    cards.length
+      ? {
+          label: "Credit cards",
+          options: cards.map((item) => ({ value: item.id, label: item.name })),
+        }
+      : null,
+    later.length
+      ? {
+          label: "Pay later",
+          options: later.map((item) => ({ value: item.id, label: item.name })),
+        }
+      : null,
+  ].filter((group): group is NonNullable<typeof group> => group != null);
 }
 
 export function PayCreditDialog({
   account,
-  cashAccounts,
+  payFrom,
   trigger,
   suggestedCents,
   chargeIds,
 }: {
   account: AccountWithBalance;
-  cashAccounts: { id: string; name: string }[];
+  payFrom: PayFromAccount[];
   trigger?: React.ReactNode;
   suggestedCents?: number;
   chargeIds?: string[];
 }) {
+  const sources = payFrom.filter((item) => item.id !== account.id);
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
-  const [fromId, setFromId] = useState(cashAccounts[0]?.id ?? "");
+  const [fromId, setFromId] = useState(defaultPayFromId(sources));
+  const [amount, setAmount] = useState("");
   const [state, formAction, pending] = useActionState<ActionResult | null, FormData>(
     createTransferAction,
     null
   );
   useActionToast(state, () => setOpen(false));
 
+  const fromAccount = sources.find((item) => item.id === fromId);
+
+  function prepareForm() {
+    const nextFromId = defaultPayFromId(sources);
+    const nextFrom = sources.find((item) => item.id === nextFromId);
+    setFromId(nextFromId);
+    setAmount(
+      String(centsToDollars(suggestedPayCents(account, suggestedCents, nextFrom)))
+    );
+    setFormKey((k) => k + 1);
+  }
+
+  function openDialog() {
+    prepareForm();
+    setOpen(true);
+  }
+
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
+        if (next) prepareForm();
         setOpen(next);
-        if (next) {
-          setFromId(cashAccounts[0]?.id ?? "");
-          setFormKey((k) => k + 1);
-        }
       }}
+      title={`Pay ${account.name}`}
+      description="Pays this line from cash or another credit line. Does not add another expense — the swipe already counted."
+      trigger={
+        trigger ? (
+          <span className="inline-flex" onClick={openDialog}>
+            {trigger}
+          </span>
+        ) : (
+          <Button size="sm" type="button" variant="outline" onClick={openDialog}>
+            Pay
+          </Button>
+        )
+      }
     >
-      {trigger ? (
-        <span className="inline-flex" onClick={() => setOpen(true)}>
-          {trigger}
-        </span>
-      ) : (
-        <Button size="sm" type="button" variant="outline" onClick={() => setOpen(true)}>
-          Pay
-        </Button>
-      )}
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Pay {account.name}</DialogTitle>
-          <DialogDescription>
-            Moves cash to this line. Does not add another expense — the swipe
-            already counted.
-          </DialogDescription>
-        </DialogHeader>
-        {cashAccounts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Add a cash wallet like GCash first, then pay from there.
+        {!open ? null : sources.length === 0 ? (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Add a cash wallet or another credit line first, then pay from there.
           </p>
         ) : account.owed_cents <= 0 ? (
-          <p className="text-sm text-muted-foreground">This line is paid up.</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">This line is paid up.</p>
         ) : (
           <form key={formKey} action={formAction} className="space-y-4">
             <input type="hidden" name="to_account_id" value={account.id} />
@@ -367,16 +433,37 @@ export function PayCreditDialog({
               name="charge_ids"
               value={(chargeIds ?? []).join(",")}
             />
-            <FormSelect
-              id="from_account_id_select"
-              label="Pay from"
-              value={fromId}
-              onValueChange={setFromId}
-              options={cashAccounts.map((item) => ({
-                value: item.id,
-                label: item.name,
-              }))}
-            />
+            <div className="space-y-2">
+              <FormSelect
+                id="from_account_id_select"
+                label="Pay from"
+                value={fromId}
+                onValueChange={(nextId) => {
+                  setFromId(nextId);
+                  const nextFrom = sources.find((item) => item.id === nextId);
+                  if (
+                    nextFrom &&
+                    isCreditAccount(nextFrom) &&
+                    nextFrom.available_cents != null
+                  ) {
+                    const max = centsToDollars(nextFrom.available_cents);
+                    if (Number(amount) > max) setAmount(String(max));
+                  }
+                }}
+                groups={payFromGroups(sources)}
+              />
+              {fromAccount && isCreditAccount(fromAccount) ? (
+                <p className="text-xs text-muted-foreground">
+                  Posts a charge on {fromAccount.name}
+                  {fromAccount.available_cents != null ? (
+                    <>
+                      {" "}
+                      · <Money cents={fromAccount.available_cents} /> available
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
             <div className="space-y-2">
               <Label htmlFor="amount">Amount</Label>
               <Input
@@ -385,18 +472,16 @@ export function PayCreditDialog({
                 type="number"
                 step="0.01"
                 min="0.01"
+                max={
+                  fromAccount &&
+                  isCreditAccount(fromAccount) &&
+                  fromAccount.available_cents != null
+                    ? centsToDollars(fromAccount.available_cents)
+                    : undefined
+                }
                 required
-                defaultValue={centsToDollars(
-                  suggestedCents != null &&
-                    suggestedCents > 0 &&
-                    suggestedCents <= account.owed_cents
-                    ? suggestedCents
-                    : account.min_payment_cents != null &&
-                        account.min_payment_cents > 0 &&
-                        account.min_payment_cents <= account.owed_cents
-                      ? account.min_payment_cents
-                      : account.owed_cents
-                )}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
                 {suggestedCents != null && suggestedCents > 0 ? (
@@ -429,84 +514,90 @@ export function PayCreditDialog({
             </Button>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
 }
 
 export function WalletCard({
   account,
-  cashAccounts = [],
+  payFrom = [],
   editable = true,
   statement = null,
 }: {
   account: AccountWithBalance;
-  cashAccounts?: { id: string; name: string }[];
+  payFrom?: PayFromAccount[];
   editable?: boolean;
   statement?: CreditStatement | null;
 }) {
   const credit = isCreditAccount(account);
   return (
     <div className="group relative overflow-hidden rounded-2xl bg-card p-4 ring-1 ring-foreground/8 transition-colors hover:ring-foreground/16">
-      <div className="flex items-start justify-between gap-3">
-        <AccountGlyph icon={account.icon} color={account.color} />
-        {editable ? (
-          <div className="flex opacity-100 md:opacity-0 md:group-hover:opacity-100">
-            {credit ? (
-              <PayCreditDialog
+      <Link
+        href={`/wallet/${account.id}`}
+        className="absolute inset-0"
+        aria-label={`View ${account.name} transactions`}
+      />
+      <div className="pointer-events-none relative">
+        <div className="flex items-start justify-between gap-3">
+          <AccountGlyph icon={account.icon} color={account.color} />
+          {editable ? (
+            <div className="pointer-events-auto flex opacity-100 lg:opacity-0 lg:group-hover:opacity-100">
+              {credit ? (
+                <PayCreditDialog
+                  account={account}
+                  payFrom={payFrom}
+                  suggestedCents={statement?.remaining_cents}
+                  trigger={
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
+                      Pay
+                    </Button>
+                  }
+                />
+              ) : null}
+              <AccountDialog
                 account={account}
-                cashAccounts={cashAccounts}
-                suggestedCents={statement?.remaining_cents}
                 trigger={
-                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
-                    Pay
+                  <Button variant="ghost" size="icon-sm" aria-label="Edit account">
+                    <Pencil className="size-3.5" />
                   </Button>
                 }
               />
-            ) : null}
-            <AccountDialog
-              account={account}
-              trigger={
-                <Button variant="ghost" size="icon-sm" aria-label="Edit account">
-                  <Pencil className="size-3.5" />
-                </Button>
-              }
-            />
-            <DeleteButton onDelete={() => deleteAccountAction(account.id)} />
-          </div>
-        ) : null}
-      </div>
-      <p className="mt-4 text-sm text-muted-foreground">{account.name}</p>
-      {credit ? (
-        <>
-          <p className="mt-0.5 font-heading text-xl tabular-nums tracking-tight">
-            <Money cents={account.available_cents} />
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            available · owed{" "}
-            <span className="text-destructive">
-              <Money cents={account.owed_cents} />
-            </span>{" "}
-            · limit <Money cents={account.credit_limit_cents ?? 0} />
-          </p>
-          {statement ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {statement.status === "open" ? "Pay early" : "Statement"} · due{" "}
-              {formatShortDate(statement.due_date)} ·{" "}
-              <Money cents={statement.remaining_cents} />
-            </p>
+              <DeleteButton onDelete={() => deleteAccountAction(account.id)} />
+            </div>
           ) : null}
-        </>
-      ) : (
-        <p
-          className={cn(
-            "mt-0.5 font-heading text-xl tabular-nums tracking-tight",
-            account.balance_cents < 0 && "text-destructive"
-          )}
-        >
-          <Money cents={account.balance_cents} />
-        </p>
-      )}
+        </div>
+        <p className="mt-4 text-sm text-muted-foreground">{account.name}</p>
+        {credit ? (
+          <>
+            <p className="mt-0.5 font-heading text-xl tabular-nums tracking-tight">
+              <Money cents={account.available_cents} />
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              available · owed{" "}
+              <span className="text-destructive">
+                <Money cents={account.owed_cents} />
+              </span>{" "}
+              · limit <Money cents={account.credit_limit_cents ?? 0} />
+            </p>
+            {statement ? (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {statement.status === "open" ? "Pay early" : "Statement"} · due{" "}
+                {formatShortDate(statement.due_date)} ·{" "}
+                <Money cents={statement.remaining_cents} />
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p
+            className={cn(
+              "mt-0.5 font-heading text-xl tabular-nums tracking-tight",
+              account.balance_cents < 0 && "text-destructive"
+            )}
+          >
+            <Money cents={account.balance_cents} />
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -557,9 +648,9 @@ export function WalletGrid({
               Cash
             </h3>
           ) : null}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {cash.map((account) => (
-              <WalletCard key={account.id} account={account} cashAccounts={cash} />
+              <WalletCard key={account.id} account={account} payFrom={accounts} />
             ))}
           </div>
         </div>
@@ -569,12 +660,12 @@ export function WalletGrid({
           <h3 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Credit
           </h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {credit.map((account) => (
               <WalletCard
                 key={account.id}
                 account={account}
-                cashAccounts={cash}
+                payFrom={accounts}
                 statement={nextUnpaidStatement(byAccount.get(account.id) ?? []) ?? null}
               />
             ))}
@@ -584,3 +675,46 @@ export function WalletGrid({
     </div>
   );
 }
+
+export function WalletAccountActions({
+  account,
+  payFrom,
+  statement = null,
+}: {
+  account: AccountWithBalance;
+  payFrom: PayFromAccount[];
+  statement?: CreditStatement | null;
+}) {
+  const router = useRouter();
+  const credit = isCreditAccount(account);
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {credit ? (
+        <PayCreditDialog
+          account={account}
+          payFrom={payFrom}
+          suggestedCents={statement?.remaining_cents}
+        />
+      ) : null}
+      <AccountDialog
+        account={account}
+        trigger={
+          <Button size="sm" variant="outline">
+            <Pencil className="size-4" />
+            Edit
+          </Button>
+        }
+      />
+      <DeleteButton
+        label="Delete account"
+        onDelete={async () => {
+          const result = await deleteAccountAction(account.id);
+          if (result.ok) router.push("/wallet");
+          return result;
+        }}
+      />
+    </div>
+  );
+}
+

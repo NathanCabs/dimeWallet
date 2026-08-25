@@ -25,8 +25,6 @@ import {
   type Debt,
   type DueItem,
 } from "@/types/finance";
-import { isCreditAccount } from "@/lib/accounts";
-
 function PaidCheckbox({ bill }: { bill: Bill }) {
   const [pending, setPending] = useState(false);
 
@@ -85,7 +83,7 @@ function RowShell({
           {name}
         </p>
         {detail ? (
-          <p className={cn("truncate text-xs text-muted-foreground", detailClassName)}>
+          <p className={cn("truncate text-sm text-muted-foreground", detailClassName)}>
             {detail}
           </p>
         ) : null}
@@ -203,7 +201,6 @@ function CreditDueRow({
   muted?: boolean;
 }) {
   const { accounts } = usePreferences();
-  const cashAccounts = accounts.filter((account) => !isCreditAccount(account));
   const overdue =
     !muted && item.dueDate < format(new Date(), "yyyy-MM-dd");
   const unpaidIds = useMemo(
@@ -248,7 +245,7 @@ function CreditDueRow({
               </p>
               <p
                 className={cn(
-                  "truncate text-xs text-muted-foreground",
+                  "truncate text-sm text-muted-foreground",
                   overdue && "text-destructive"
                 )}
               >
@@ -286,7 +283,7 @@ function CreditDueRow({
           ) : (
             <PayCreditDialog
               account={item.account}
-              cashAccounts={cashAccounts}
+              payFrom={accounts}
               suggestedCents={payCents}
               chargeIds={selectedIds}
               trigger={
@@ -483,7 +480,7 @@ export function DebtBalanceList({ items }: { items: Debt[] }) {
         >
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{item.name}</p>
-            <p className="truncate text-xs text-muted-foreground">{debtDetail(item)}</p>
+            <p className="truncate text-sm text-muted-foreground">{debtDetail(item)}</p>
           </div>
           <div className="text-right">
             <Money

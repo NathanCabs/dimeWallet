@@ -18,10 +18,13 @@ export type CreditCharge = Pick<
 >;
 
 export type CreditPayment = {
+  id?: string;
+  from_account_id?: string | null;
   to_account_id: string;
   amount_cents: number;
   date?: string;
   created_at?: string;
+  note?: string | null;
   charge_ids?: string[] | null;
 };
 
@@ -147,7 +150,8 @@ export function creditStatementsForAccount(
   account: AccountWithBalance,
   expenses: CreditCharge[],
   payments: CreditPayment[],
-  from = new Date()
+  from = new Date(),
+  accountNames: Map<string, string> = new Map()
 ): CreditStatement[] {
   const config = cycleConfigForAccount(account);
   if (!config) return [];
@@ -176,6 +180,24 @@ export function creditStatementsForAccount(
       category: expense.category,
       note: expense.note,
       amount_cents: expense.amount_cents,
+    });
+  }
+
+  for (const payment of payments) {
+    if (payment.from_account_id !== account.id) continue;
+    const date = payment.date ?? payment.created_at?.slice(0, 10);
+    if (!date) continue;
+    const toName = accountNames.get(payment.to_account_id) ?? "another line";
+    const bucket = bucketForDate(date);
+    bucket.billed_cents += payment.amount_cents;
+    bucket.charges.push({
+      id: payment.id
+        ? `xfer-${payment.id}`
+        : `xfer-${account.id}-${payment.to_account_id}-${date}-${payment.amount_cents}`,
+      date,
+      category: toName,
+      note: payment.note ?? `Paid ${toName}`,
+      amount_cents: payment.amount_cents,
     });
   }
 
@@ -247,8 +269,9 @@ export function statementsForCredits(
   payments: CreditPayment[],
   from = new Date()
 ) {
+  const names = new Map(accounts.map((account) => [account.id, account.name]));
   return accounts.flatMap((account) =>
-    creditStatementsForAccount(account, expenses, payments, from)
+    creditStatementsForAccount(account, expenses, payments, from, names)
   );
 }
 

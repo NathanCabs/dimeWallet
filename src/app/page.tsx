@@ -23,27 +23,27 @@ export default async function LandingPage() {
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--primary)_10%,transparent)_0%,transparent_55%)]"
       />
-      <header className="relative z-10 flex items-center justify-between px-6 py-5 md:px-10">
-        <span className="font-heading text-xl tracking-tight">dimeWallet</span>
+      <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6 md:px-10 md:py-5">
+        <span className="font-heading text-lg font-semibold tracking-tight sm:text-xl">dimeWallet</span>
         <div className="flex items-center gap-1">
           <ThemeToggle />
           <Link
             href="/sign-in"
-            className={cn(buttonVariants({ variant: "ghost" }))}
+            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-[22.5rem]:hidden")}
           >
             Sign in
           </Link>
-          <Link href="/sign-up" className={cn(buttonVariants())}>
+          <Link href="/sign-up" className={cn(buttonVariants({ size: "sm" }), "sm:h-10 sm:px-3.5")}>
             Get started
           </Link>
         </div>
       </header>
-      <section className="relative z-10 flex flex-1 flex-col justify-center px-6 pb-24 pt-8 md:px-10">
-        <p className="animate-fade-in font-heading text-5xl leading-[1.05] tracking-tight text-foreground md:text-7xl">
+      <section className="relative z-10 flex flex-1 flex-col justify-center px-4 pb-20 pt-6 sm:px-6 md:px-10 md:pt-8">
+        <p className="animate-fade-in font-heading text-4xl font-semibold leading-[1.1] tracking-tight text-foreground sm:text-5xl md:text-7xl">
           dimeWallet
         </p>
         <p
-          className="animate-fade-in mt-4 max-w-md text-base text-muted-foreground md:text-lg"
+          className="animate-fade-in mt-4 max-w-md text-base leading-relaxed text-muted-foreground md:text-lg"
           style={{ animationDelay: "80ms" }}
         >
           Track expenses, income, investments, and payables in one calm place.

@@ -17,6 +17,7 @@ import {
   type DebtFormValues,
 } from "@/lib/schemas";
 import { buildSampleData } from "@/lib/seed";
+import { isDemoOwner } from "@/lib/demo";
 import { getProfile, hasAnyData, listAccountsWithBalances } from "@/lib/db/finance";
 import { isCreditAccount } from "@/lib/accounts";
 import { revalidateFinance } from "@/lib/revalidate";
@@ -459,6 +460,10 @@ export async function deleteBillAction(id: string): Promise<ActionResult> {
 export async function loadSampleDataAction(): Promise<ActionResult> {
   const { supabase, userId } = await requireUserId();
 
+  if (!isDemoOwner(userId)) {
+    return { ok: false, error: "Not allowed" };
+  }
+
   if (await hasAnyData()) {
     return { ok: false, error: "You already have data. Clear it first or keep going." };
   }
@@ -700,16 +705,22 @@ export async function createTransferAction(
 
   const from = accounts.find((account) => account.id === parsed.data.from_account_id);
   const to = accounts.find((account) => account.id === parsed.data.to_account_id);
-  if (!from || isCreditAccount(from)) {
-    return { ok: false, error: "Pay from a cash account like GCash or a bank." };
+  if (!from) {
+    return { ok: false, error: "Pick an account to pay from." };
   }
   if (!to || !isCreditAccount(to)) {
     return { ok: false, error: "Pay toward a credit card or Pay Later account." };
+  }
+  if (from.id === to.id) {
+    return { ok: false, error: "Pick a different account to pay from." };
   }
 
   const amountCents = dollarsToCents(parsed.data.amount);
   if (amountCents > to.owed_cents) {
     return { ok: false, error: "That is more than what this line still owes." };
+  }
+  if (isCreditAccount(from) && amountCents > from.available_cents) {
+    return { ok: false, error: `Not enough credit on ${from.name}.` };
   }
 
   const chargeIds = String(formData.get("charge_ids") ?? "")

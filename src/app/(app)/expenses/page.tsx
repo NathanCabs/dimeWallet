@@ -1,18 +1,30 @@
 import { PageHeader } from "@/components/layout/nav";
-import { EmptyState, MonthFilter } from "@/components/finance/shared";
-import { ExpenseDialog, ExpenseList } from "@/components/finance/transactions";
+import { EmptyState, PeriodFilter } from "@/components/finance/shared";
+import {
+  ExpenseDialog,
+  ExpenseList,
+  GroupedExpenseList,
+} from "@/components/finance/transactions";
 import { listExpenses } from "@/lib/db/finance";
-import { currentMonthParam } from "@/lib/money";
+import { currentDateParam, currentMonthParam } from "@/lib/money";
 import { Money } from "@/components/providers/preferences";
 
 export default async function ExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; date?: string; view?: string }>;
 }) {
   const params = await searchParams;
-  const month = params.month || currentMonthParam();
-  const expenses = await listExpenses(month);
+  const view = params.view === "day" ? "day" : "month";
+  const month =
+    params.month ||
+    (params.date ? params.date.slice(0, 7) : currentMonthParam());
+  const date =
+    params.date ||
+    (month === currentMonthParam() ? currentDateParam() : `${month}-01`);
+  const expenses = await listExpenses(
+    view === "day" ? { date } : { month }
+  );
 
   const byCategory = expenses.reduce(
     (acc, e) => {
@@ -24,23 +36,28 @@ export default async function ExpensesPage({
   const total = expenses.reduce((s, e) => s + e.amount_cents, 0);
 
   return (
-    <div className="animate-fade-in mx-auto max-w-3xl">
+    <div className="animate-fade-in mx-auto w-full max-w-3xl">
       <PageHeader
         title="Expenses"
         description="Where your money went."
         actions={
           <>
-            <MonthFilter month={month} basePath="/expenses" />
-            <ExpenseDialog />
+            <PeriodFilter
+              view={view}
+              month={month}
+              date={date}
+              basePath="/expenses"
+            />
+            <ExpenseDialog defaultDate={view === "day" ? date : undefined} />
           </>
         }
       />
 
       {expenses.length === 0 ? (
         <EmptyState
-          title="No expenses this month"
+          title={view === "day" ? "No expenses this day" : "No expenses this month"}
           description="Log a purchase to start seeing category totals."
-          action={<ExpenseDialog />}
+          action={<ExpenseDialog defaultDate={view === "day" ? date : undefined} />}
         />
       ) : (
         <>
@@ -60,7 +77,11 @@ export default async function ExpensesPage({
               </p>
             ))}
           </div>
-          <ExpenseList expenses={expenses} />
+          {view === "day" ? (
+            <ExpenseList expenses={expenses} hideDate />
+          ) : (
+            <GroupedExpenseList expenses={expenses} />
+          )}
         </>
       )}
     </div>

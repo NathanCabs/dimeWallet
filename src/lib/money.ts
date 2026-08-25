@@ -1,4 +1,4 @@
-import { format, parseISO, startOfMonth, endOfMonth } from "date-fns";
+import { addDays, format, parseISO, startOfMonth, endOfMonth } from "date-fns";
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE } from "@/lib/countries";
 
 export function formatCurrency(
@@ -31,6 +31,10 @@ export function currentMonthParam(date = new Date()): string {
   return format(date, "yyyy-MM");
 }
 
+export function currentDateParam(date = new Date()): string {
+  return format(date, "yyyy-MM-dd");
+}
+
 export function monthRange(month: string): { start: string; end: string } {
   const base = parseISO(`${month}-01`);
   return {
@@ -53,6 +57,18 @@ export function formatShortDate(isoDate: string, from = new Date()): string {
     return format(date, "MMM d");
   }
   return format(date, "MMM d, yyyy");
+}
+
+export function formatDayHeading(isoDate: string, from = new Date()): string {
+  const today = format(from, "yyyy-MM-dd");
+  const yesterday = format(addDays(from, -1), "yyyy-MM-dd");
+  if (isoDate === today) return "Today";
+  if (isoDate === yesterday) return "Yesterday";
+  const date = parseISO(isoDate);
+  if (date.getFullYear() === from.getFullYear()) {
+    return format(date, "EEE, MMM d");
+  }
+  return format(date, "EEE, MMM d, yyyy");
 }
 
 export function formatDueDay(day: number): string {

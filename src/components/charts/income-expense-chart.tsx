@@ -25,9 +25,9 @@ export function IncomeExpenseChart({
   ];
 
   return (
-    <div className="h-56 w-full">
+    <div className="h-48 w-full sm:h-56">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} barSize={48}>
+        <BarChart data={data} barSize={48} margin={{ left: 4, right: 8 }}>
           <CartesianGrid
             strokeDasharray="3 3"
             vertical={false}
@@ -37,14 +37,14 @@ export function IncomeExpenseChart({
             dataKey="name"
             tickLine={false}
             axisLine={false}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 13 }}
           />
           <YAxis
             tickLine={false}
             axisLine={false}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 13 }}
             tickFormatter={(v) => format(Math.round(Number(v) * 100))}
-            width={72}
+            width={80}
           />
           <Tooltip
             formatter={(value) => format(Math.round(Number(value) * 100))}

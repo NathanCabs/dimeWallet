@@ -59,7 +59,7 @@ export function FormSelect({
           if (next != null) onValueChange?.(next);
         }}
       >
-        <SelectTrigger id={id} className="h-9 w-full">
+        <SelectTrigger id={id} className="h-10 w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="start" alignItemWithTrigger={false}>
@@ -118,7 +118,7 @@ export function ChoiceField({
           if (next != null) setChoice(next);
         }}
       >
-        <SelectTrigger id={id} className="h-9 w-full">
+        <SelectTrigger id={id} className="h-10 w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="start" alignItemWithTrigger={false}>

@@ -7,13 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormSheet } from "@/components/ui/form-sheet";
 import {
   createInvestmentAction,
   updateInvestmentAction,
@@ -71,27 +65,26 @@ export function InvestmentDialog({
   useActionToast(state, () => setOpen(false));
 
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) setFormKey((k) => k + 1);
       }}
+      title={item ? "Edit investment" : "Add investment"}
+      trigger={
+        trigger ? (
+          <span className="inline-flex" onClick={() => setOpen(true)}>
+            {trigger}
+          </span>
+        ) : (
+          <Button size="sm" type="button" onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            Add holding
+          </Button>
+        )
+      }
     >
-      {trigger ? (
-        <span className="inline-flex" onClick={() => setOpen(true)}>
-          {trigger}
-        </span>
-      ) : (
-        <Button size="sm" type="button" onClick={() => setOpen(true)}>
-          <Plus className="size-4" />
-          Add holding
-        </Button>
-      )}
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{item ? "Edit investment" : "Add investment"}</DialogTitle>
-        </DialogHeader>
         <form key={formKey} action={formAction} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
@@ -124,8 +117,7 @@ export function InvestmentDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
 }
 
@@ -135,12 +127,12 @@ export function InvestmentList({ items }: { items: Investment[] }) {
       {items.map((item, i) => (
         <li
           key={item.id}
-          className="animate-list-item flex items-center justify-between gap-3 py-3"
+          className="animate-list-item flex items-center justify-between gap-2 py-3.5 sm:gap-3"
           style={{ animationDelay: `${i * 40}ms` }}
         >
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{item.name}</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {item.type}
               {item.note ? ` · ${item.note}` : ""}
             </p>
@@ -150,7 +142,7 @@ export function InvestmentList({ items }: { items: Investment[] }) {
             <InvestmentDialog
               item={item}
               trigger={
-                <Button variant="ghost" size="icon" aria-label="Edit">
+                <Button variant="ghost" size="icon-sm" aria-label="Edit">
                   <Pencil className="size-4" />
                 </Button>
               }
@@ -181,7 +173,7 @@ export function DebtDialog({
   useActionToast(state, () => setOpen(false));
 
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -190,24 +182,21 @@ export function DebtDialog({
           setFormKey((k) => k + 1);
         }
       }}
+      title={item ? "Edit loan" : "Add loan"}
+      description="Leftover principal — student loans, personal loans, not credit cards."
+      trigger={
+        trigger ? (
+          <span className="inline-flex" onClick={() => setOpen(true)}>
+            {trigger}
+          </span>
+        ) : (
+          <Button size="sm" type="button" onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            Add loan
+          </Button>
+        )
+      }
     >
-      {trigger ? (
-        <span className="inline-flex" onClick={() => setOpen(true)}>
-          {trigger}
-        </span>
-      ) : (
-        <Button size="sm" type="button" onClick={() => setOpen(true)}>
-          <Plus className="size-4" />
-          Add loan
-        </Button>
-      )}
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{item ? "Edit loan" : "Add loan"}</DialogTitle>
-          <DialogDescription>
-            Leftover principal — student loans, personal loans, not credit cards.
-          </DialogDescription>
-        </DialogHeader>
         <form key={formKey} action={formAction} className="space-y-4">
           <FormSelect
             id="debt-kind"
@@ -244,7 +233,7 @@ export function DebtDialog({
               defaultValue={item?.interest_rate ?? ""}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="due_day">Due day</Label>
               <Input
@@ -276,8 +265,7 @@ export function DebtDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
 }
 
@@ -301,7 +289,7 @@ export function BillDialog({
   useActionToast(state, () => setOpen(false));
 
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -312,22 +300,21 @@ export function BillDialog({
           setFormKey((k) => k + 1);
         }
       }}
+      title={item ? "Edit bill" : "Add bill"}
+      description="This cycle’s charge — rent, utilities, subscriptions."
+      trigger={
+        trigger ? (
+          <span className="inline-flex" onClick={() => setOpen(true)}>
+            {trigger}
+          </span>
+        ) : (
+          <Button size="sm" type="button" onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            Add bill
+          </Button>
+        )
+      }
     >
-      {trigger ? (
-        <span className="inline-flex" onClick={() => setOpen(true)}>
-          {trigger}
-        </span>
-      ) : (
-        <Button size="sm" type="button" onClick={() => setOpen(true)}>
-          <Plus className="size-4" />
-          Add bill
-        </Button>
-      )}
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{item ? "Edit bill" : "Add bill"}</DialogTitle>
-          <DialogDescription>This cycle’s charge — rent, utilities, subscriptions.</DialogDescription>
-        </DialogHeader>
         <form key={formKey} action={formAction} className="space-y-4">
           <input type="hidden" name="is_recurring" value={recurring ? "true" : "false"} />
           <input type="hidden" name="is_paid" value={paid ? "true" : "false"} />
@@ -369,7 +356,7 @@ export function BillDialog({
               defaultValue={item?.due_date ?? new Date().toISOString().slice(0, 10)}
             />
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={recurring}
@@ -386,7 +373,6 @@ export function BillDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
 }

@@ -112,6 +112,23 @@ export type Income = {
   updated_at: string;
 };
 
+export type AccountActivityKind =
+  | "expense"
+  | "income"
+  | "transfer_out"
+  | "transfer_in";
+
+export type AccountActivityItem = {
+  id: string;
+  kind: AccountActivityKind;
+  title: string;
+  amount_cents: number;
+  date: string;
+  note: string | null;
+  expense?: Expense;
+  income?: Income;
+};
+
 export type Investment = {
   id: string;
   user_id: string;

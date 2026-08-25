@@ -8,7 +8,8 @@ A clean wallet / budgeting app for tracking **expenses**, **income**, **investme
 - Per-user data with Row Level Security
 - Dashboard summary + income vs expenses chart
 - CRUD for all money modules
-- Optional one-click sample data (and a way to clear it)
+- Delete-your-data from Settings (login stays)
+- Optional sample data, only for the account in `DEMO_OWNER_USER_ID`
 - Wallet accounts with icons (Cash, GCash, Maya, banks, credit cards, and Pay Later)
 - Country-based currency
 - Dark mode by default, warm beige light theme
@@ -61,6 +62,7 @@ Fill in from Supabase **Project Settings → API**:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `DEMO_OWNER_USER_ID` (optional — your Auth user UUID, so only you can load sample data)
 
 
 
@@ -76,7 +78,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 1. Push this repo to GitHub.
 2. Import the project in [Vercel](https://vercel.com).
-3. Add the same two env vars in Vercel Project Settings.
+3. Add the same env vars in Vercel Project Settings (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and optionally `DEMO_OWNER_USER_ID`).
 4. In Supabase **Authentication → URL Configuration**, add your Vercel URL to **Site URL** and **Redirect URLs** (e.g. `https://your-app.vercel.app/`**).
 5. Deploy.
 

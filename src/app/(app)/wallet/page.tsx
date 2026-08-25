@@ -11,7 +11,7 @@ export default async function WalletPage() {
     accounts = await listAccountsWithBalances();
   } catch {
     return (
-      <div className="animate-fade-in mx-auto max-w-4xl">
+      <div className="animate-fade-in mx-auto w-full max-w-5xl">
         <PageHeader title="Wallet" description="Your accounts in one place." />
         <EmptyState
           title="Wallet tables not ready"
@@ -28,7 +28,7 @@ export default async function WalletPage() {
   const creditOwed = credit.reduce((sum, account) => sum + account.owed_cents, 0);
 
   return (
-    <div className="animate-fade-in mx-auto max-w-4xl">
+    <div className="animate-fade-in mx-auto w-full max-w-5xl">
       <PageHeader
         title="Wallet"
         description="Cash you have, and credit lines you charge."
@@ -39,14 +39,14 @@ export default async function WalletPage() {
         <div className="mb-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <p className="text-muted-foreground">
             Cash{" "}
-            <span className="font-heading text-2xl text-foreground">
+            <span className="font-heading text-xl font-semibold text-foreground sm:text-2xl">
               <Money cents={cashTotal} />
             </span>
           </p>
           {credit.length > 0 ? (
             <p className="text-muted-foreground">
               Credit owed{" "}
-              <span className="font-heading text-2xl text-destructive">
+              <span className="font-heading text-xl font-semibold text-destructive sm:text-2xl">
                 <Money cents={creditOwed} />
               </span>
             </p>

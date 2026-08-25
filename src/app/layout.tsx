@@ -1,17 +1,13 @@
 import type { Metadata } from "next";
-import { Outfit } from "next/font/google";
+import { Source_Sans_3 } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import "./globals.css";
 
-const outfit = Outfit({
+const sourceSans = Source_Sans_3({
   variable: "--font-sans",
   subsets: ["latin"],
-});
-
-const heading = Outfit({
-  variable: "--font-heading",
-  subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -28,7 +24,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${outfit.variable} ${heading.variable} dark h-full`}
+      className={`${sourceSans.variable} dark h-full`}
       suppressHydrationWarning
     >
       <body className="flex min-h-svh flex-col font-sans antialiased">

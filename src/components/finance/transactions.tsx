@@ -6,12 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormSheet } from "@/components/ui/form-sheet";
 import {
   createExpenseAction,
   createIncomeAction,
@@ -21,8 +16,8 @@ import {
   deleteIncomeAction,
   type ActionResult,
 } from "@/lib/actions/finance";
-import { EXPENSE_CATEGORIES, INCOME_SOURCES, type Expense, type Income } from "@/types/finance";
-import { centsToDollars } from "@/lib/money";
+import { EXPENSE_CATEGORIES, INCOME_SOURCES, type AccountActivityItem, type Expense, type Income } from "@/types/finance";
+import { centsToDollars, formatDayHeading } from "@/lib/money";
 import { isCreditAccount } from "@/lib/accounts";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Money, usePreferences } from "@/components/providers/preferences";
@@ -102,9 +97,13 @@ function useActionToast(state: ActionResult | null, onSuccess?: () => void) {
 export function ExpenseDialog({
   expense,
   trigger,
+  defaultAccountId,
+  defaultDate,
 }: {
   expense?: Expense;
   trigger?: React.ReactNode;
+  defaultAccountId?: string | null;
+  defaultDate?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -118,27 +117,26 @@ export function ExpenseDialog({
   useActionToast(state, () => setOpen(false));
 
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) setFormKey((k) => k + 1);
       }}
+      title={expense ? "Edit expense" : "Add expense"}
+      trigger={
+        trigger ? (
+          <span className="inline-flex" onClick={() => setOpen(true)}>
+            {trigger}
+          </span>
+        ) : (
+          <Button size="sm" type="button" onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            Add expense
+          </Button>
+        )
+      }
     >
-      {trigger ? (
-        <span className="inline-flex" onClick={() => setOpen(true)}>
-          {trigger}
-        </span>
-      ) : (
-        <Button size="sm" type="button" onClick={() => setOpen(true)}>
-          <Plus className="size-4" />
-          Add expense
-        </Button>
-      )}
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{expense ? "Edit expense" : "Add expense"}</DialogTitle>
-        </DialogHeader>
         <form key={formKey} action={formAction} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="amount">Amount</Label>
@@ -160,7 +158,7 @@ export function ExpenseDialog({
             options={EXPENSE_CATEGORIES}
             defaultValue={expense?.category ?? "Food"}
           />
-          <AccountSelect defaultValue={expense?.account_id} />
+          <AccountSelect defaultValue={expense?.account_id ?? defaultAccountId} />
           <div className="space-y-2">
             <Label htmlFor="date">Date</Label>
             <Input
@@ -168,7 +166,11 @@ export function ExpenseDialog({
               name="date"
               type="date"
               required
-              defaultValue={expense?.date ?? new Date().toISOString().slice(0, 10)}
+              defaultValue={
+                expense?.date ??
+                defaultDate ??
+                new Date().toISOString().slice(0, 10)
+              }
             />
           </div>
           <div className="space-y-2">
@@ -185,17 +187,20 @@ export function ExpenseDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
 }
 
 export function IncomeDialog({
   income,
   trigger,
+  defaultAccountId,
+  defaultDate,
 }: {
   income?: Income;
   trigger?: React.ReactNode;
+  defaultAccountId?: string | null;
+  defaultDate?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -209,27 +214,26 @@ export function IncomeDialog({
   useActionToast(state, () => setOpen(false));
 
   return (
-    <Dialog
+    <FormSheet
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) setFormKey((k) => k + 1);
       }}
+      title={income ? "Edit income" : "Add income"}
+      trigger={
+        trigger ? (
+          <span className="inline-flex" onClick={() => setOpen(true)}>
+            {trigger}
+          </span>
+        ) : (
+          <Button size="sm" type="button" onClick={() => setOpen(true)}>
+            <Plus className="size-4" />
+            Add income
+          </Button>
+        )
+      }
     >
-      {trigger ? (
-        <span className="inline-flex" onClick={() => setOpen(true)}>
-          {trigger}
-        </span>
-      ) : (
-        <Button size="sm" type="button" onClick={() => setOpen(true)}>
-          <Plus className="size-4" />
-          Add income
-        </Button>
-      )}
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{income ? "Edit income" : "Add income"}</DialogTitle>
-        </DialogHeader>
         <form key={formKey} action={formAction} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="amount">Amount</Label>
@@ -251,7 +255,7 @@ export function IncomeDialog({
             options={INCOME_SOURCES}
             defaultValue={income?.source ?? "Salary"}
           />
-          <AccountSelect defaultValue={income?.account_id} cashOnly />
+          <AccountSelect defaultValue={income?.account_id ?? defaultAccountId} cashOnly />
           <div className="space-y-2">
             <Label htmlFor="date">Date</Label>
             <Input
@@ -259,7 +263,11 @@ export function IncomeDialog({
               name="date"
               type="date"
               required
-              defaultValue={income?.date ?? new Date().toISOString().slice(0, 10)}
+              defaultValue={
+                income?.date ??
+                defaultDate ??
+                new Date().toISOString().slice(0, 10)
+              }
             />
           </div>
           <div className="space-y-2">
@@ -276,8 +284,7 @@ export function IncomeDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-      </DialogContent>
-    </Dialog>
+    </FormSheet>
   );
 }
 
@@ -310,25 +317,36 @@ export function DeleteButton({
   );
 }
 
-export function ExpenseList({ expenses }: { expenses: Expense[] }) {
+export function ExpenseList({
+  expenses,
+  hideDate = false,
+}: {
+  expenses: Expense[];
+  hideDate?: boolean;
+}) {
   const { accounts } = usePreferences();
   return (
-    <ul className="divide-y divide-border rounded-2xl bg-card px-4 ring-1 ring-foreground/8">
+    <ul className="divide-y divide-border rounded-2xl bg-card px-3 ring-1 ring-foreground/8 sm:px-4">
       {expenses.map((item, i) => {
         const wallet = accountName(accounts, item.account_id);
+        const detail = [
+          hideDate ? null : item.date,
+          wallet,
+          item.note,
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return (
         <li
           key={item.id}
-          className="animate-list-item flex items-center justify-between gap-3 py-3"
+          className="animate-list-item flex items-center justify-between gap-2 py-3.5 sm:gap-3"
           style={{ animationDelay: `${i * 40}ms` }}
         >
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{item.category}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {item.date}
-              {wallet ? ` · ${wallet}` : ""}
-              {item.note ? ` · ${item.note}` : ""}
-            </p>
+            {detail ? (
+              <p className="truncate text-sm text-muted-foreground">{detail}</p>
+            ) : null}
           </div>
           <div className="flex items-center gap-1">
             <Money cents={item.amount_cents} className="mr-2 tabular-nums text-sm" />
@@ -349,21 +367,52 @@ export function ExpenseList({ expenses }: { expenses: Expense[] }) {
   );
 }
 
+export function GroupedExpenseList({ expenses }: { expenses: Expense[] }) {
+  const groups: { date: string; items: Expense[]; total: number }[] = [];
+  for (const item of expenses) {
+    const last = groups[groups.length - 1];
+    if (last && last.date === item.date) {
+      last.items.push(item);
+      last.total += item.amount_cents;
+    } else {
+      groups.push({ date: item.date, items: [item], total: item.amount_cents });
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {groups.map((group) => (
+        <section key={group.date}>
+          <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
+            <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {formatDayHeading(group.date)}
+            </h2>
+            <span className="tabular-nums text-xs text-muted-foreground">
+              <Money cents={group.total} />
+            </span>
+          </div>
+          <ExpenseList expenses={group.items} hideDate />
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function IncomeList({ items }: { items: Income[] }) {
   const { accounts } = usePreferences();
   return (
-    <ul className="divide-y divide-border rounded-2xl bg-card px-4 ring-1 ring-foreground/8">
+    <ul className="divide-y divide-border rounded-2xl bg-card px-3 ring-1 ring-foreground/8 sm:px-4">
       {items.map((item, i) => {
         const wallet = accountName(accounts, item.account_id);
         return (
         <li
           key={item.id}
-          className="animate-list-item flex items-center justify-between gap-3 py-3"
+          className="animate-list-item flex items-center justify-between gap-2 py-3.5 sm:gap-3"
           style={{ animationDelay: `${i * 40}ms` }}
         >
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{item.source}</p>
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-sm text-muted-foreground">
               {item.date}
               {wallet ? ` · ${wallet}` : ""}
               {item.note ? ` · ${item.note}` : ""}
@@ -385,5 +434,95 @@ export function IncomeList({ items }: { items: Income[] }) {
         );
       })}
     </ul>
+  );
+}
+
+export function AccountActivityList({ items }: { items: AccountActivityItem[] }) {
+  const groups: { date: string; items: AccountActivityItem[] }[] = [];
+  for (const item of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.date === item.date) {
+      last.items.push(item);
+    } else {
+      groups.push({ date: item.date, items: [item] });
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {groups.map((group) => (
+        <section key={group.date}>
+          <h2 className="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {formatDayHeading(group.date)}
+          </h2>
+          <ul className="divide-y divide-border rounded-2xl bg-card px-3 ring-1 ring-foreground/8 sm:px-4">
+            {group.items.map((item, i) => {
+              const inflow =
+                item.kind === "income" || item.kind === "transfer_in";
+              const kindLabel =
+                item.kind === "expense"
+                  ? "Expense"
+                  : item.kind === "income"
+                    ? "Income"
+                    : "Payment";
+              return (
+                <li
+                  key={`${item.kind}-${item.id}`}
+                  className="animate-list-item flex items-center justify-between gap-2 py-3.5 sm:gap-3"
+                  style={{ animationDelay: `${i * 40}ms` }}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{item.title}</p>
+                    <p className="truncate text-sm text-muted-foreground">
+                      {kindLabel}
+                      {item.note ? ` · ${item.note}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Money
+                      cents={item.amount_cents}
+                      className={
+                        inflow
+                          ? "mr-2 tabular-nums text-sm text-primary"
+                          : "mr-2 tabular-nums text-sm"
+                      }
+                    />
+                    {item.expense ? (
+                      <>
+                        <ExpenseDialog
+                          expense={item.expense}
+                          trigger={
+                            <Button variant="ghost" size="icon-sm" aria-label="Edit">
+                              <Pencil className="size-4" />
+                            </Button>
+                          }
+                        />
+                        <DeleteButton
+                          onDelete={() => deleteExpenseAction(item.expense!.id)}
+                        />
+                      </>
+                    ) : item.income ? (
+                      <>
+                        <IncomeDialog
+                          income={item.income}
+                          trigger={
+                            <Button variant="ghost" size="icon-sm" aria-label="Edit">
+                              <Pencil className="size-4" />
+                            </Button>
+                          }
+                        />
+                        <DeleteButton
+                          onDelete={() => deleteIncomeAction(item.income!.id)}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }

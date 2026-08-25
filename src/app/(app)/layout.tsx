@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/app-shell";
 import { PreferencesProvider } from "@/components/providers/preferences";
-import { getProfile, listAccounts } from "@/lib/db/finance";
+import { getProfile, listAccounts, listAccountsWithBalances } from "@/lib/db/finance";
 import {
   DEFAULT_CURRENCY,
   DEFAULT_LOCALE,
@@ -32,7 +32,11 @@ export default async function ProtectedLayout({
     const profile = await getProfile();
     currency = profile.currency;
     locale = localeFor(profile.country, profile.currency);
-    accounts = await listAccounts();
+    try {
+      accounts = await listAccountsWithBalances();
+    } catch {
+      accounts = await listAccounts();
+    }
   } catch {
     // Schema may not include profiles/accounts yet.
   }

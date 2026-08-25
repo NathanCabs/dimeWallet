@@ -10,6 +10,7 @@ import {
 import { parseISO } from "date-fns";
 import type {
   Account,
+  AccountActivityItem,
   AccountWithBalance,
   ActivityItem,
   Bill,
@@ -38,15 +39,37 @@ async function requireUser() {
   return { supabase, user };
 }
 
-export async function listExpenses(month?: string): Promise<Expense[]> {
+export type DateListFilter = {
+  month?: string;
+  date?: string;
+  accountId?: string;
+};
+
+function asDateFilter(
+  filter?: string | DateListFilter
+): DateListFilter | undefined {
+  if (filter == null) return undefined;
+  if (typeof filter === "string") return { month: filter };
+  return filter;
+}
+
+export async function listExpenses(
+  filter?: string | DateListFilter
+): Promise<Expense[]> {
   const { supabase } = await requireUser();
+  const opts = asDateFilter(filter);
   let query = supabase
     .from("expenses")
     .select("*")
     .order("date", { ascending: false });
 
-  if (month) {
-    const { start, end } = monthRange(month);
+  if (opts?.accountId) {
+    query = query.eq("account_id", opts.accountId);
+  }
+  if (opts?.date) {
+    query = query.eq("date", opts.date);
+  } else if (opts?.month) {
+    const { start, end } = monthRange(opts.month);
     query = query.gte("date", start).lte("date", end);
   }
 
@@ -55,15 +78,23 @@ export async function listExpenses(month?: string): Promise<Expense[]> {
   return (data ?? []) as Expense[];
 }
 
-export async function listIncome(month?: string): Promise<Income[]> {
+export async function listIncome(
+  filter?: string | DateListFilter
+): Promise<Income[]> {
   const { supabase } = await requireUser();
+  const opts = asDateFilter(filter);
   let query = supabase
     .from("income")
     .select("*")
     .order("date", { ascending: false });
 
-  if (month) {
-    const { start, end } = monthRange(month);
+  if (opts?.accountId) {
+    query = query.eq("account_id", opts.accountId);
+  }
+  if (opts?.date) {
+    query = query.eq("date", opts.date);
+  } else if (opts?.month) {
+    const { start, end } = monthRange(opts.month);
     query = query.gte("date", start).lte("date", end);
   }
 
@@ -121,7 +152,9 @@ export async function listCreditActivity(): Promise<{
       .select("id, account_id, amount_cents, date, category, note"),
     supabase
       .from("account_transfers")
-      .select("to_account_id, amount_cents, date, created_at, charge_ids"),
+      .select(
+        "id, from_account_id, to_account_id, amount_cents, date, created_at, note, charge_ids"
+      ),
   ]);
   if (expensesRes.error) throw new Error(expensesRes.error.message);
   let transfers: CreditPayment[] = transfersRes.error
@@ -130,7 +163,7 @@ export async function listCreditActivity(): Promise<{
   if (transfersRes.error) {
     const fallback = await supabase
       .from("account_transfers")
-      .select("to_account_id, amount_cents, date, created_at");
+      .select("id, from_account_id, to_account_id, amount_cents, date, created_at, note");
     transfers = fallback.error
       ? []
       : ((fallback.data ?? []) as CreditPayment[]);
@@ -380,7 +413,8 @@ export async function listAccountsWithBalances(): Promise<AccountWithBalance[]> 
       const owed = Math.max(
         0,
         account.starting_balance_cents +
-          (spent.get(account.id) ?? 0) -
+          (spent.get(account.id) ?? 0) +
+          (sent.get(account.id) ?? 0) -
           (received.get(account.id) ?? 0)
       );
       const limit = account.credit_limit_cents ?? 0;
@@ -405,4 +439,67 @@ export async function listAccountsWithBalances(): Promise<AccountWithBalance[]> 
       balance_cents: balance,
     };
   });
+}
+
+export async function getAccountWithBalance(
+  id: string
+): Promise<AccountWithBalance | null> {
+  const accounts = await listAccountsWithBalances();
+  return accounts.find((account) => account.id === id) ?? null;
+}
+
+export async function listAccountActivity(
+  accountId: string
+): Promise<AccountActivityItem[]> {
+  const { supabase } = await requireUser();
+  const [expenses, income, accounts, transfersRes] = await Promise.all([
+    listExpenses({ accountId }),
+    listIncome({ accountId }),
+    listAccounts(),
+    supabase
+      .from("account_transfers")
+      .select("id, from_account_id, to_account_id, amount_cents, date, note")
+      .or(`from_account_id.eq.${accountId},to_account_id.eq.${accountId}`),
+  ]);
+
+  const nameOf = (id: string | null | undefined) =>
+    accounts.find((account) => account.id === id)?.name ?? "Account";
+
+  const items: AccountActivityItem[] = [
+    ...expenses.map((item) => ({
+      id: item.id,
+      kind: "expense" as const,
+      title: item.category,
+      amount_cents: -item.amount_cents,
+      date: item.date,
+      note: item.note,
+      expense: item,
+    })),
+    ...income.map((item) => ({
+      id: item.id,
+      kind: "income" as const,
+      title: item.source,
+      amount_cents: item.amount_cents,
+      date: item.date,
+      note: item.note,
+      income: item,
+    })),
+  ];
+
+  const transfers = transfersRes.error ? [] : (transfersRes.data ?? []);
+  for (const row of transfers) {
+    const outgoing = row.from_account_id === accountId;
+    items.push({
+      id: row.id,
+      kind: outgoing ? "transfer_out" : "transfer_in",
+      title: outgoing
+        ? `Paid ${nameOf(row.to_account_id)}`
+        : `Payment from ${nameOf(row.from_account_id)}`,
+      amount_cents: outgoing ? -row.amount_cents : row.amount_cents,
+      date: row.date,
+      note: row.note ?? null,
+    });
+  }
+
+  return items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
