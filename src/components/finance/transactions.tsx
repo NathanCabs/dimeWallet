@@ -16,28 +16,39 @@ import {
   deleteIncomeAction,
   type ActionResult,
 } from "@/lib/actions/finance";
-import { EXPENSE_CATEGORIES, INCOME_SOURCES, type AccountActivityItem, type Expense, type Income } from "@/types/finance";
-import { centsToDollars, formatDayHeading } from "@/lib/money";
+import { EXPENSE_CATEGORIES, INCOME_SOURCES, type AccountActivityItem, type Bill, type Expense, type Income } from "@/types/finance";
+import { centsToDollars, formatDayHeading, formatShortDate } from "@/lib/money";
 import { isCreditAccount } from "@/lib/accounts";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Money, usePreferences } from "@/components/providers/preferences";
 import { ChoiceField, FormSelect } from "@/components/finance/choice-field";
 
 function AccountSelect({
-  defaultValue,
+  value,
+  onValueChange,
   cashOnly = false,
+  error,
 }: {
-  defaultValue?: string | null;
+  value: string;
+  onValueChange: (id: string) => void;
   cashOnly?: boolean;
+  error?: string;
 }) {
   const { accounts } = usePreferences();
-  const [value, setValue] = useState(defaultValue ?? "");
   const cash = accounts.filter((account) => !isCreditAccount(account));
   const credit = accounts.filter(isCreditAccount);
   const visible = cashOnly ? cash : accounts;
-  if (visible.length === 0) return null;
+  if (visible.length === 0) {
+    return (
+      <>
+        <p className="text-sm text-destructive" role="alert">
+          Add a wallet first, then pick it here.
+        </p>
+        <input type="hidden" name="account_id" value="" />
+      </>
+    );
+  }
 
-  const none = { value: "__none__", label: "None" };
   const cashOptions = cash.map((account) => ({
     value: account.id,
     label: account.name,
@@ -53,17 +64,21 @@ function AccountSelect({
       <FormSelect
         id="account_id"
         label={cashOnly ? "Account" : "Paid with"}
-        value={value || "__none__"}
-        onValueChange={(next) => setValue(next === "__none__" ? "" : next)}
+        value={value || null}
+        onValueChange={(next) => onValueChange(next === "__none__" ? "" : next)}
+        placeholder="Choose account"
+        error={error}
         options={
           grouped
             ? undefined
-            : [none, ...(cashOnly ? cashOptions : [...cashOptions, ...creditOptions])]
+            : cashOnly
+              ? cashOptions
+              : [...cashOptions, ...creditOptions]
         }
         groups={
           grouped
             ? [
-                { label: "Cash", options: [none, ...cashOptions] },
+                { label: "Cash", options: cashOptions },
                 { label: "Charge to", options: creditOptions },
               ]
             : undefined
@@ -74,12 +89,71 @@ function AccountSelect({
   );
 }
 
+function categoryForBill(bill: Bill) {
+  if (bill.kind === "utility") return "Utilities";
+  if (bill.kind === "rent") return "Housing";
+  if (bill.kind === "subscription") return "Entertainment";
+  return "Other";
+}
+
+function BillSelect({
+  linkedBillId,
+  onSelect,
+}: {
+  linkedBillId?: string | null;
+  onSelect: (bill: Bill | null) => void;
+}) {
+  const { bills, format } = usePreferences();
+  const [value, setValue] = useState(linkedBillId ?? "");
+  const choices = bills.filter(
+    (bill) => !bill.is_paid || bill.id === linkedBillId
+  );
+  if (choices.length === 0) return null;
+
+  return (
+    <div className="space-y-2">
+      <FormSelect
+        id="bill_id"
+        label="Bill"
+        value={value || null}
+        placeholder="Optional — mark a bill paid"
+        onValueChange={(next) => {
+          const id = next === "__none__" ? "" : next;
+          setValue(id);
+          onSelect(choices.find((bill) => bill.id === id) ?? null);
+        }}
+        options={[
+          { value: "__none__", label: "None" },
+          ...choices.map((bill) => ({
+            value: bill.id,
+            label: `${bill.name} · ${format(bill.amount_cents)} · ${formatShortDate(bill.due_date)}`,
+          })),
+        ]}
+      />
+      <input type="hidden" name="bill_id" value={value} />
+      <p className="text-xs text-muted-foreground">
+        Optional. Marks that bill paid in Payables so you don't have to tick it there.
+      </p>
+    </div>
+  );
+}
+
 function accountName(
   accounts: { id: string; name: string }[],
   accountId: string | null
 ) {
   if (!accountId) return null;
   return accounts.find((a) => a.id === accountId)?.name ?? null;
+}
+
+function initialAccountId(
+  accounts: { id: string }[],
+  preferred?: string | null
+) {
+  if (preferred && accounts.some((account) => account.id === preferred)) {
+    return preferred;
+  }
+  return "";
 }
 
 function useActionToast(state: ActionResult | null, onSuccess?: () => void) {
@@ -137,7 +211,56 @@ export function ExpenseDialog({
         )
       }
     >
-        <form key={formKey} action={formAction} className="space-y-4">
+        <ExpenseForm
+          key={formKey}
+          expense={expense}
+          defaultAccountId={defaultAccountId}
+          defaultDate={defaultDate}
+          formAction={formAction}
+          pending={pending}
+        />
+    </FormSheet>
+  );
+}
+
+function ExpenseForm({
+  expense,
+  defaultAccountId,
+  defaultDate,
+  formAction,
+  pending,
+}: {
+  expense?: Expense;
+  defaultAccountId?: string | null;
+  defaultDate?: string;
+  formAction: (payload: FormData) => void;
+  pending: boolean;
+}) {
+  const { accounts } = usePreferences();
+  const [accountId, setAccountId] = useState(() =>
+    initialAccountId(accounts, expense?.account_id ?? defaultAccountId)
+  );
+  const [accountError, setAccountError] = useState("");
+  const [amount, setAmount] = useState(
+    expense ? String(centsToDollars(expense.amount_cents)) : ""
+  );
+  const [note, setNote] = useState(expense?.note ?? "");
+  const [category, setCategory] = useState(expense?.category ?? "Food");
+  const [categoryKey, setCategoryKey] = useState(0);
+
+  return (
+        <form
+          action={formAction}
+          className="space-y-4"
+          onSubmit={(event) => {
+            if (accountId) {
+              setAccountError("");
+              return;
+            }
+            event.preventDefault();
+            setAccountError("Pick an account");
+          }}
+        >
           <div className="space-y-2">
             <Label htmlFor="amount">Amount</Label>
             <Input
@@ -147,18 +270,37 @@ export function ExpenseDialog({
               step="0.01"
               min="0.01"
               required
-              defaultValue={expense ? centsToDollars(expense.amount_cents) : ""}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
             />
           </div>
           <ChoiceField
+            key={categoryKey}
             id="category"
             name="category"
             label="Category"
             options={EXPENSE_CATEGORIES}
-            defaultValue={expense?.category ?? "Food"}
+            defaultValue={category}
           />
-          <AccountSelect defaultValue={expense?.account_id ?? defaultAccountId} />
+          <AccountSelect
+            value={accountId}
+            onValueChange={(id) => {
+              setAccountId(id);
+              if (id) setAccountError("");
+            }}
+            error={accountError}
+          />
+          <BillSelect
+            linkedBillId={expense?.bill_id}
+            onSelect={(bill) => {
+              if (!bill) return;
+              setAmount(String(centsToDollars(bill.amount_cents)));
+              setNote(bill.name);
+              setCategory(categoryForBill(bill));
+              setCategoryKey((key) => key + 1);
+            }}
+          />
           <div className="space-y-2">
             <Label htmlFor="date">Date</Label>
             <Input
@@ -179,7 +321,8 @@ export function ExpenseDialog({
               id="note"
               name="note"
               rows={2}
-              defaultValue={expense?.note ?? ""}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
               placeholder="Optional"
             />
           </div>
@@ -187,7 +330,6 @@ export function ExpenseDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-    </FormSheet>
   );
 }
 
@@ -234,7 +376,51 @@ export function IncomeDialog({
         )
       }
     >
-        <form key={formKey} action={formAction} className="space-y-4">
+        <IncomeForm
+          key={formKey}
+          income={income}
+          defaultAccountId={defaultAccountId}
+          defaultDate={defaultDate}
+          formAction={formAction}
+          pending={pending}
+        />
+    </FormSheet>
+  );
+}
+
+function IncomeForm({
+  income,
+  defaultAccountId,
+  defaultDate,
+  formAction,
+  pending,
+}: {
+  income?: Income;
+  defaultAccountId?: string | null;
+  defaultDate?: string;
+  formAction: (payload: FormData) => void;
+  pending: boolean;
+}) {
+  const { accounts } = usePreferences();
+  const cash = accounts.filter((account) => !isCreditAccount(account));
+  const [accountId, setAccountId] = useState(() =>
+    initialAccountId(cash, income?.account_id ?? defaultAccountId)
+  );
+  const [accountError, setAccountError] = useState("");
+
+  return (
+        <form
+          action={formAction}
+          className="space-y-4"
+          onSubmit={(event) => {
+            if (accountId) {
+              setAccountError("");
+              return;
+            }
+            event.preventDefault();
+            setAccountError("Pick an account");
+          }}
+        >
           <div className="space-y-2">
             <Label htmlFor="amount">Amount</Label>
             <Input
@@ -255,7 +441,15 @@ export function IncomeDialog({
             options={INCOME_SOURCES}
             defaultValue={income?.source ?? "Salary"}
           />
-          <AccountSelect defaultValue={income?.account_id ?? defaultAccountId} cashOnly />
+          <AccountSelect
+            value={accountId}
+            onValueChange={(id) => {
+              setAccountId(id);
+              if (id) setAccountError("");
+            }}
+            cashOnly
+            error={accountError}
+          />
           <div className="space-y-2">
             <Label htmlFor="date">Date</Label>
             <Input
@@ -284,7 +478,6 @@ export function IncomeDialog({
             {pending ? "Saving…" : "Save"}
           </Button>
         </form>
-    </FormSheet>
   );
 }
 
@@ -324,15 +517,17 @@ export function ExpenseList({
   expenses: Expense[];
   hideDate?: boolean;
 }) {
-  const { accounts } = usePreferences();
+  const { accounts, bills } = usePreferences();
   return (
     <ul className="divide-y divide-border rounded-2xl bg-card px-3 ring-1 ring-foreground/8 sm:px-4">
       {expenses.map((item, i) => {
         const wallet = accountName(accounts, item.account_id);
+        const bill = bills.find((entry) => entry.id === item.bill_id)?.name;
         const detail = [
           hideDate ? null : item.date,
           wallet,
-          item.note,
+          bill,
+          item.note && item.note !== bill ? item.note : null,
         ]
           .filter(Boolean)
           .join(" · ");

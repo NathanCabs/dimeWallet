@@ -25,6 +25,23 @@ import { countryByCode } from "@/lib/countries";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
+function isMissingColumn(message: string, column: string) {
+  return message.includes(column) || message.includes("schema cache");
+}
+
+async function setBillPaid(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  billId: string | null | undefined,
+  isPaid: boolean
+) {
+  if (!billId) return;
+  const { error } = await supabase
+    .from("bills")
+    .update({ is_paid: isPaid, updated_at: new Date().toISOString() })
+    .eq("id", billId);
+  if (error) throw new Error(error.message);
+}
+
 async function requireUserId() {
   const supabase = await createClient();
   const {
@@ -78,31 +95,87 @@ export async function signOutAction() {
   redirect("/");
 }
 
-export async function createExpenseAction(
-  _prev: ActionResult | null,
-  formData: FormData
-): Promise<ActionResult> {
-  const parsed = expenseSchema.safeParse({
+function parseExpenseForm(formData: FormData) {
+  return expenseSchema.safeParse({
     amount: formData.get("amount"),
     category: formData.get("category"),
     note: formData.get("note") || "",
     date: formData.get("date"),
     account_id: formData.get("account_id") || "",
+    bill_id: formData.get("bill_id") || "",
   });
+}
+
+async function insertExpense(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  row: Record<string, unknown>
+) {
+  const { error } = await supabase.from("expenses").insert(row);
+  if (error && isMissingColumn(error.message, "bill_id") && "bill_id" in row) {
+    const { bill_id: _billId, ...withoutBill } = row;
+    void _billId;
+    return supabase.from("expenses").insert(withoutBill);
+  }
+  return { error };
+}
+
+async function updateExpenseRow(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+  row: Record<string, unknown>
+) {
+  const { error } = await supabase.from("expenses").update(row).eq("id", id);
+  if (error && isMissingColumn(error.message, "bill_id") && "bill_id" in row) {
+    const { bill_id: _billId, ...withoutBill } = row;
+    void _billId;
+    return supabase.from("expenses").update(withoutBill).eq("id", id);
+  }
+  return { error };
+}
+
+async function linkedBillId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  expenseId: string
+) {
+  const { data, error } = await supabase
+    .from("expenses")
+    .select("bill_id")
+    .eq("id", expenseId)
+    .maybeSingle();
+  if (error) return null;
+  return (data?.bill_id as string | null | undefined) ?? null;
+}
+
+export async function createExpenseAction(
+  _prev: ActionResult | null,
+  formData: FormData
+): Promise<ActionResult> {
+  const parsed = parseExpenseForm(formData);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const { supabase, userId } = await requireUserId();
-  const { error } = await supabase.from("expenses").insert({
+  const billId = parsed.data.bill_id ?? null;
+  const { error } = await insertExpense(supabase, {
     user_id: userId,
     amount_cents: dollarsToCents(parsed.data.amount),
     category: parsed.data.category,
     note: parsed.data.note || null,
     date: parsed.data.date,
-    account_id: parsed.data.account_id ?? null,
+    account_id: parsed.data.account_id,
+    bill_id: billId,
   });
   if (error) return { ok: false, error: error.message };
+
+  try {
+    await setBillPaid(supabase, billId, true);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not mark the bill paid",
+    };
+  }
 
   revalidateFinance();
   return { ok: true };
@@ -113,30 +186,36 @@ export async function updateExpenseAction(
   _prev: ActionResult | null,
   formData: FormData
 ): Promise<ActionResult> {
-  const parsed = expenseSchema.safeParse({
-    amount: formData.get("amount"),
-    category: formData.get("category"),
-    note: formData.get("note") || "",
-    date: formData.get("date"),
-    account_id: formData.get("account_id") || "",
-  });
+  const parsed = parseExpenseForm(formData);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const { supabase } = await requireUserId();
-  const { error } = await supabase
-    .from("expenses")
-    .update({
-      amount_cents: dollarsToCents(parsed.data.amount),
-      category: parsed.data.category,
-      note: parsed.data.note || null,
-      date: parsed.data.date,
-      account_id: parsed.data.account_id ?? null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id);
+  const previousBillId = await linkedBillId(supabase, id);
+  const billId = parsed.data.bill_id ?? null;
+  const { error } = await updateExpenseRow(supabase, id, {
+    amount_cents: dollarsToCents(parsed.data.amount),
+    category: parsed.data.category,
+    note: parsed.data.note || null,
+    date: parsed.data.date,
+    account_id: parsed.data.account_id,
+    bill_id: billId,
+    updated_at: new Date().toISOString(),
+  });
   if (error) return { ok: false, error: error.message };
+
+  try {
+    if (previousBillId && previousBillId !== billId) {
+      await setBillPaid(supabase, previousBillId, false);
+    }
+    await setBillPaid(supabase, billId, true);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not update the bill",
+    };
+  }
 
   revalidateFinance();
   return { ok: true };
@@ -144,8 +223,17 @@ export async function updateExpenseAction(
 
 export async function deleteExpenseAction(id: string): Promise<ActionResult> {
   const { supabase } = await requireUserId();
+  const previousBillId = await linkedBillId(supabase, id);
   const { error } = await supabase.from("expenses").delete().eq("id", id);
   if (error) return { ok: false, error: error.message };
+  try {
+    await setBillPaid(supabase, previousBillId, false);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not reopen the bill",
+    };
+  }
   revalidateFinance();
   return { ok: true };
 }
@@ -172,7 +260,7 @@ export async function createIncomeAction(
     source: parsed.data.source,
     note: parsed.data.note || null,
     date: parsed.data.date,
-    account_id: parsed.data.account_id ?? null,
+    account_id: parsed.data.account_id,
   });
   if (error) return { ok: false, error: error.message };
 
@@ -204,7 +292,7 @@ export async function updateIncomeAction(
       source: parsed.data.source,
       note: parsed.data.note || null,
       date: parsed.data.date,
-      account_id: parsed.data.account_id ?? null,
+      account_id: parsed.data.account_id,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);

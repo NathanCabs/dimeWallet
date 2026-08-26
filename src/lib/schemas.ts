@@ -7,6 +7,11 @@ const optionalId = z.preprocess(
   z.string().uuid().optional()
 );
 
+const requiredAccountId = z
+  .string()
+  .min(1, "Pick an account")
+  .uuid("Pick an account");
+
 const label = z.string().trim().min(1, "This field is required").max(60);
 
 const hexColor = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -16,7 +21,8 @@ export const expenseSchema = z.object({
   category: label,
   note: z.string().max(200).optional().or(z.literal("")),
   date: z.string().min(1, "Date is required"),
-  account_id: optionalId,
+  account_id: requiredAccountId,
+  bill_id: optionalId,
 });
 
 export const incomeSchema = z.object({
@@ -24,7 +30,7 @@ export const incomeSchema = z.object({
   source: label,
   note: z.string().max(200).optional().or(z.literal("")),
   date: z.string().min(1, "Date is required"),
-  account_id: optionalId,
+  account_id: requiredAccountId,
 });
 
 export const accountSchema = z

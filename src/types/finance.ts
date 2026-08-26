@@ -96,6 +96,7 @@ export type Expense = {
   note: string | null;
   date: string;
   account_id: string | null;
+  bill_id: string | null;
   created_at: string;
   updated_at: string;
 };

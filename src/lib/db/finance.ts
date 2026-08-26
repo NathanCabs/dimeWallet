@@ -75,7 +75,10 @@ export async function listExpenses(
 
   const { data, error } = await query;
   if (error) throw new Error(error.message);
-  return (data ?? []) as Expense[];
+  return ((data ?? []) as Expense[]).map((row) => ({
+    ...row,
+    bill_id: row.bill_id ?? null,
+  }));
 }
 
 export async function listIncome(

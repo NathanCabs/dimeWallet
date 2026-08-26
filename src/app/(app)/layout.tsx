@@ -2,13 +2,18 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/app-shell";
 import { PreferencesProvider } from "@/components/providers/preferences";
-import { getProfile, listAccounts, listAccountsWithBalances } from "@/lib/db/finance";
+import {
+  getProfile,
+  listAccounts,
+  listAccountsWithBalances,
+  listBills,
+} from "@/lib/db/finance";
 import {
   DEFAULT_CURRENCY,
   DEFAULT_LOCALE,
   localeFor,
 } from "@/lib/countries";
-import type { Account } from "@/types/finance";
+import type { Account, Bill } from "@/types/finance";
 
 export default async function ProtectedLayout({
   children,
@@ -27,6 +32,7 @@ export default async function ProtectedLayout({
   let currency = DEFAULT_CURRENCY;
   let locale = DEFAULT_LOCALE;
   let accounts: Account[] = [];
+  let bills: Bill[] = [];
 
   try {
     const profile = await getProfile();
@@ -37,12 +43,18 @@ export default async function ProtectedLayout({
     } catch {
       accounts = await listAccounts();
     }
+    bills = await listBills().catch(() => []);
   } catch {
     // Schema may not include profiles/accounts yet.
   }
 
   return (
-    <PreferencesProvider currency={currency} locale={locale} accounts={accounts}>
+    <PreferencesProvider
+      currency={currency}
+      locale={locale}
+      accounts={accounts}
+      bills={bills}
+    >
       <AppShell email={user.email}>{children}</AppShell>
     </PreferencesProvider>
   );

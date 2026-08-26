@@ -47,6 +47,7 @@ npm install
    For bills vs debts types, also run `[supabase/migrations/003_payables_kinds.sql](supabase/migrations/003_payables_kinds.sql)`.
    For credit cards and Pay Later, also run `[supabase/migrations/004_credit_accounts.sql](supabase/migrations/004_credit_accounts.sql)`.
    For picking which swipes to pay on a statement, also run `[supabase/migrations/006_transfer_charge_ids.sql](supabase/migrations/006_transfer_charge_ids.sql)`.
+   To pay a bill from an expense, also run `[supabase/migrations/007_expense_bill.sql](supabase/migrations/007_expense_bill.sql)`.
 
 
 

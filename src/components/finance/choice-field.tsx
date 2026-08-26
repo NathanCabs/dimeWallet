@@ -33,25 +33,30 @@ export function FormSelect({
   onValueChange,
   options,
   groups,
+  placeholder,
+  error,
 }: {
   id: string;
   name?: string;
   label?: string;
-  value?: string;
+  value?: string | null;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
   options?: readonly string[] | readonly Option[];
   groups?: readonly OptionGroup[];
+  placeholder?: string;
+  error?: string;
 }) {
   const items = groups
     ? groups.flatMap((group) => group.options)
     : toOptions(options ?? []);
+  const invalid = Boolean(error);
   return (
     <div className="space-y-2">
       {label ? <Label htmlFor={id}>{label}</Label> : null}
       <Select
         name={name}
-        value={value}
+        value={value !== undefined ? value || null : undefined}
         defaultValue={defaultValue}
         modal={false}
         items={items}
@@ -59,8 +64,12 @@ export function FormSelect({
           if (next != null) onValueChange?.(next);
         }}
       >
-        <SelectTrigger id={id} className="h-10 w-full">
-          <SelectValue />
+        <SelectTrigger
+          id={id}
+          className="h-10 w-full"
+          aria-invalid={invalid || undefined}
+        >
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent align="start" alignItemWithTrigger={false}>
           {groups
@@ -81,6 +90,11 @@ export function FormSelect({
               ))}
         </SelectContent>
       </Select>
+      {error ? (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
