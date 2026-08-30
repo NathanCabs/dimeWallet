@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,20 +30,9 @@ import {
 import { centsToDollars } from "@/lib/money";
 import { Pencil, Plus } from "lucide-react";
 import { DeleteButton } from "@/components/finance/transactions";
+import { useActionToast } from "@/components/finance/use-action-toast";
 import { ChoiceField, FormSelect } from "@/components/finance/choice-field";
 import { Money } from "@/components/providers/preferences";
-
-function useActionToast(state: ActionResult | null, onSuccess?: () => void) {
-  useEffect(() => {
-    if (!state) return;
-    if (state.ok) {
-      toast.success("Saved");
-      onSuccess?.();
-    } else {
-      toast.error(state.error);
-    }
-  }, [state, onSuccess]);
-}
 
 export function InvestmentDialog({
   item,

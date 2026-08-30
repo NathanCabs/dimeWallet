@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ import { isCreditAccount } from "@/lib/accounts";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Money, usePreferences } from "@/components/providers/preferences";
 import { ChoiceField, FormSelect } from "@/components/finance/choice-field";
+import { useActionToast } from "@/components/finance/use-action-toast";
 
 function AccountSelect({
   value,
@@ -154,18 +155,6 @@ function initialAccountId(
     return preferred;
   }
   return "";
-}
-
-function useActionToast(state: ActionResult | null, onSuccess?: () => void) {
-  useEffect(() => {
-    if (!state) return;
-    if (state.ok) {
-      toast.success("Saved");
-      onSuccess?.();
-    } else {
-      toast.error(state.error);
-    }
-  }, [state, onSuccess]);
 }
 
 export function ExpenseDialog({

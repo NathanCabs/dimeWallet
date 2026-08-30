@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useActionState, useState } from "react";
 import { Pencil, Plus, WalletCards } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,6 +22,7 @@ import { isCreditAccount, isCreditKind } from "@/lib/accounts";
 import { nextUnpaidStatement, statementsByAccount } from "@/lib/credit-statements";
 import { Money } from "@/components/providers/preferences";
 import { DeleteButton } from "@/components/finance/transactions";
+import { useActionToast } from "@/components/finance/use-action-toast";
 import { FormSelect } from "@/components/finance/choice-field";
 import {
   AccountGlyph,
@@ -31,18 +31,6 @@ import {
 } from "@/components/finance/account-icons";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-
-function useActionToast(state: ActionResult | null, onSuccess?: () => void) {
-  useEffect(() => {
-    if (!state) return;
-    if (state.ok) {
-      toast.success("Saved");
-      onSuccess?.();
-    } else {
-      toast.error(state.error);
-    }
-  }, [state, onSuccess]);
-}
 
 export function AccountDialog({
   account,
